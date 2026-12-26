@@ -1,0 +1,162 @@
+"use client";
+
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  Loader2,
+  RefreshCw,
+  Scale,
+  SearchCode,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
+import type { AgentStep } from "../lib/types";
+
+interface AgentTraceProps {
+  steps: AgentStep[];
+  loading: boolean;
+  selfCorrected: boolean;
+}
+
+const CORE_AGENTS = [
+  { name: "Inspector Agent", icon: SearchCode, role: "Deterministic DOM scan" },
+  { name: "Policy Auditor", icon: Scale, role: "CCPA & WCAG citation pass" },
+  { name: "Patch Agent", icon: Wrench, role: "Autonomous HTML remediation" },
+  { name: "Verifier Agent", icon: ShieldCheck, role: "Closed-loop re-inspection" },
+] as const;
+
+export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
+  const stepMap = new Map(steps.map((s) => [s.agent, s]));
+  const retryStep = stepMap.get("Verifier Self-Correction");
+
+  return (
+    <section
+      aria-label="Autonomous agent pipeline trace"
+      className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4 backdrop-blur-sm sm:p-5"
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              loading
+                ? "animate-pulse bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.8)]"
+                : "bg-emerald-400"
+            }`}
+          />
+          <h2 className="text-xs font-semibold tracking-wider text-slate-300 uppercase">
+            Agent Execution Pipeline
+          </h2>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {selfCorrected && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-300">
+              <RefreshCw className="h-3 w-3" />
+              Self-Correction Triggered
+            </span>
+          )}
+          {loading && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-0.5 text-xs font-medium text-indigo-300">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Running closed-loop audit…
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
+        {CORE_AGENTS.map(({ name, icon: Icon, role }, idx) => {
+          const step = stepMap.get(name);
+          const isCompleted = Boolean(step) && !loading;
+          const isWarn = step?.status === "warn";
+
+          return (
+            <div key={name} className="relative flex items-stretch">
+              <div
+                className={`flex w-full flex-col justify-between rounded-xl border p-3.5 transition-all ${
+                  loading
+                    ? "animate-pulse border-indigo-500/30 bg-slate-950/70"
+                    : isCompleted
+                      ? isWarn
+                        ? "border-amber-500/30 bg-slate-950/80"
+                        : "border-emerald-500/25 bg-slate-950/80"
+                      : "border-slate-800 bg-slate-950/40"
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
+                          loading
+                            ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
+                            : isWarn
+                              ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                              : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-slate-100">{name}</p>
+                        <p className="truncate text-[11px] text-slate-400">{role}</p>
+                      </div>
+                    </div>
+
+                    {loading ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-400" />
+                    ) : step ? (
+                      isWarn ? (
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                      )
+                    ) : null}
+                  </div>
+
+                  <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-slate-400">
+                    {loading ? "Analyzing DOM and policy rules…" : step?.summary ?? "Pending"}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-2">
+                  <span className="text-[10px] font-medium tracking-wider text-slate-500 uppercase">
+                    Step {idx + 1}
+                  </span>
+                  {step && !loading ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-300">
+                      <Clock className="h-2.5 w-2.5 text-slate-400" />
+                      {step.durationMs}ms
+                    </span>
+                  ) : (
+                    <span className="h-4 w-12 rounded bg-slate-800/60" />
+                  )}
+                </div>
+              </div>
+
+              {idx < CORE_AGENTS.length - 1 && (
+                <ChevronRight className="mx-0.5 hidden h-4 w-4 shrink-0 self-center text-slate-700 lg:block" />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {retryStep && !loading && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-amber-200">
+            <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span className="font-semibold">Verifier Self-Correction:</span>
+            <span className="text-amber-100/80">{retryStep.summary}</span>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+            <Clock className="h-2.5 w-2.5" />
+            {retryStep.durationMs}ms
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}

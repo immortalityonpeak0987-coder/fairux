@@ -1,0 +1,461 @@
+"use client";
+
+import {
+  AlertCircle,
+  ArrowRight,
+  Code2,
+  Columns2,
+  FileCode,
+  Globe,
+  ListChecks,
+  Loader2,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Timer,
+  TrendingUp,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { AgentTrace } from "../components/AgentTrace";
+import { CodeDiffView } from "../components/CodeDiffView";
+import { IssueCards } from "../components/IssueCards";
+import { PreviewCompare } from "../components/PreviewCompare";
+import { SAMPLES } from "../lib/samples";
+import type { AuditResponse, SamplePage } from "../lib/types";
+
+type InputMode = "sample" | "url" | "html";
+type WorkspaceTab = "preview" | "issues" | "diff";
+
+export default function HomePage() {
+  const [mode, setMode] = useState<InputMode>("sample");
+  const [selectedSampleId, setSelectedSampleId] = useState<SamplePage["id"] | null>(null);
+  const [urlInput, setUrlInput] = useState("");
+  const [htmlInput, setHtmlInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<AuditResponse | null>(null);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("preview");
+
+  const runAudit = async (payload: {
+    mode: InputMode;
+    sampleId?: string;
+    url?: string;
+    html?: string;
+  }) => {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch("/api/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as AuditResponse & { error?: string };
+      if (!res.ok) {
+        setError(data.error ?? `Audit request failed (HTTP ${res.status}).`);
+        return;
+      }
+      setResult(data);
+      setActiveTab("preview");
+    } catch {
+      setError("Network error while contacting the audit API. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSampleClick = (sampleId: SamplePage["id"]) => {
+    setSelectedSampleId(sampleId);
+    void runAudit({ mode: "sample", sampleId });
+  };
+
+  const handleRunManual = () => {
+    if (mode === "url") {
+      if (!urlInput.trim()) {
+        setError("Enter a valid http:// or https:// URL to audit.");
+        return;
+      }
+      void runAudit({ mode: "url", url: urlInput.trim() });
+    } else if (mode === "html") {
+      if (!htmlInput.trim()) {
+        setError("Paste HTML markup before running the audit.");
+        return;
+      }
+      void runAudit({ mode: "html", html: htmlInput });
+    }
+  };
+
+  const totalLatencyMs = useMemo(
+    () => (result ? result.steps.reduce((acc, s) => acc + s.durationMs, 0) : 0),
+    [result]
+  );
+
+  const scoreDelta = result ? result.afterScore - result.beforeScore : 0;
+  const fixedCount = result
+    ? Math.max(0, result.beforeIssues.length - result.afterIssues.length)
+    : 0;
+
+  return (
+    <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
+      {/* Studio Header */}
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/20 to-indigo-500/20 shadow-inner">
+            <ShieldCheck className="h-5 w-5 text-emerald-300" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold tracking-tight text-slate-50">FairUX</h1>
+              <span className="rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-400">
+                STUDIO
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              Autonomous Dark-Pattern &amp; WCAG 2.1 AA Compliance Agent
+            </p>
+          </div>
+        </div>
+
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-200">
+          <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
+          Closed-Loop Autonomous Agent
+        </span>
+      </header>
+
+      {/* Input Control Bar */}
+      <section className="rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 shadow-xl shadow-slate-950/50 backdrop-blur-sm sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1">
+            {[
+              { id: "sample" as const, label: "Sample Demos", icon: Sparkles },
+              { id: "url" as const, label: "Live URL", icon: Globe },
+              { id: "html" as const, label: "Paste HTML", icon: FileCode },
+            ].map(({ id, label, icon: Icon }) => {
+              const active = mode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setMode(id);
+                    setError(null);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all ${
+                    active
+                      ? "bg-slate-800 text-slate-100 shadow-sm ring-1 ring-slate-700"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {result && !loading && (
+            <span className="text-xs text-slate-400">
+              Last audit:{" "}
+              <strong className="font-medium text-slate-200">{result.sourceLabel}</strong>
+            </span>
+          )}
+        </div>
+
+        {mode === "sample" && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {SAMPLES.map((sample) => {
+              const isSelected = selectedSampleId === sample.id;
+              return (
+                <button
+                  key={sample.id}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleSampleClick(sample.id)}
+                  className={`group flex flex-col items-start rounded-xl border p-3.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isSelected
+                      ? "border-indigo-500/50 bg-indigo-500/10 ring-1 ring-indigo-500/20"
+                      : "border-slate-800 bg-slate-950/70 hover:border-slate-700 hover:bg-slate-900"
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-100 group-hover:text-white">
+                      {sample.label}
+                    </span>
+                    {loading && isSelected ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-400" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 shrink-0 text-slate-500 transition-colors group-hover:text-emerald-400" />
+                    )}
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-400">
+                    {sample.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {mode === "url" && (
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <Globe className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="url"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleRunManual();
+                }}
+                placeholder="https://example.com/checkout"
+                aria-label="Target webpage URL"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pr-4 pl-10 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleRunManual}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="h-4 w-4" />
+              )}
+              Run Autonomous Audit
+            </button>
+          </div>
+        )}
+
+        {mode === "html" && (
+          <div className="space-y-3">
+            <textarea
+              value={htmlInput}
+              onChange={(e) => setHtmlInput(e.target.value)}
+              placeholder="<!DOCTYPE html><html><body>...</body></html>"
+              aria-label="HTML markup to audit"
+              rows={6}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleRunManual}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+                Run Autonomous Audit
+              </button>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          >
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="shrink-0 font-medium text-rose-300 hover:text-rose-100"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Main Content */}
+      <main className="mt-6 flex-1 space-y-6">
+        {loading && !result && (
+          <AgentTrace steps={[]} loading={true} selfCorrected={false} />
+        )}
+
+        {!loading && !result && (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 px-6 py-16 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-800 bg-slate-900">
+              <ShieldCheck className="h-6 w-6 text-emerald-400" />
+            </div>
+            <h2 className="mt-4 text-base font-semibold text-slate-100">
+              Select a sample demo to launch the closed-loop audit
+            </h2>
+            <p className="mt-1.5 max-w-lg text-sm text-slate-400">
+              FairUX deterministically inspects DOM violations, refines CCPA &amp; WCAG 2.1 AA
+              citations, patches the HTML, and verifies the remediation automatically.
+            </p>
+          </div>
+        )}
+
+        {result && (
+          <>
+            {/* KPI Strip */}
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>Trust Score</span>
+                  <TrendingUp className="h-4 w-4 text-emerald-400" />
+                </div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-slate-300">
+                    {result.beforeScore}
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-slate-600" />
+                  <span className="text-2xl font-bold text-slate-50">
+                    {result.afterScore}
+                  </span>
+                  <span
+                    className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                      scoreDelta > 0
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                        : "border-slate-700 bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    {scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>Violations Fixed</span>
+                  <ShieldCheck className="h-4 w-4 text-indigo-400" />
+                </div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-rose-300">
+                    {result.beforeIssues.length}
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-slate-600" />
+                  <span className="text-2xl font-bold text-emerald-300">
+                    {result.afterIssues.length}
+                  </span>
+                  <span className="ml-auto rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-xs font-medium text-indigo-300">
+                    {fixedCount} fixed
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>Self-Correction Status</span>
+                  <RefreshCw
+                    className={`h-4 w-4 ${
+                      result.selfCorrected ? "text-amber-400" : "text-emerald-400"
+                    }`}
+                  />
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <span
+                    className={`text-lg font-bold ${
+                      result.selfCorrected ? "text-amber-300" : "text-emerald-300"
+                    }`}
+                  >
+                    {result.selfCorrected ? "Retry Executed" : "Clean First Pass"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>Total Agent Latency</span>
+                  <Timer className="h-4 w-4 text-sky-400" />
+                </div>
+                <div className="mt-2 flex items-baseline gap-1.5">
+                  <span className="font-mono text-2xl font-bold text-slate-50">
+                    {totalLatencyMs >= 1000
+                      ? `${(totalLatencyMs / 1000).toFixed(2)}s`
+                      : `${totalLatencyMs}ms`}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    across {result.steps.length} steps
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* Agent Stepper */}
+            <AgentTrace
+              steps={result.steps}
+              loading={loading}
+              selfCorrected={result.selfCorrected}
+            />
+
+            {/* Workspace Tabs */}
+            <section className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+                {[
+                  {
+                    id: "preview" as const,
+                    label: "Visual Preview (Before vs After)",
+                    icon: Columns2,
+                  },
+                  {
+                    id: "issues" as const,
+                    label: `Issues Breakdown (${result.beforeIssues.length})`,
+                    icon: ListChecks,
+                  },
+                  {
+                    id: "diff" as const,
+                    label: "Verified Code Diff",
+                    icon: Code2,
+                  },
+                ].map(({ id, label, icon: Icon }) => {
+                  const active = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setActiveTab(id)}
+                      className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
+                        active
+                          ? "bg-indigo-500/20 text-indigo-100 ring-1 ring-indigo-500/40"
+                          : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {activeTab === "preview" && (
+                <PreviewCompare
+                  beforeHtml={result.beforeHtml}
+                  afterHtml={result.afterHtml}
+                  beforeIssues={result.beforeIssues}
+                  afterIssues={result.afterIssues}
+                />
+              )}
+
+              {activeTab === "issues" && (
+                <IssueCards
+                  beforeIssues={result.beforeIssues}
+                  afterIssues={result.afterIssues}
+                />
+              )}
+
+              {activeTab === "diff" && (
+                <CodeDiffView
+                  beforeHtml={result.beforeHtml}
+                  afterHtml={result.afterHtml}
+                />
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
