@@ -2,7 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import * as cheerio from "cheerio";
 import type { Issue } from "../types";
 
-const MODEL = "gemini-4-hydrogen";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-4-hydrogen";
 
 const URGENCY_RE = /\bonly\s+\d+\s+left\b|\b(?:ends?|expires?)\s+in\s+\d{1,2}:\d{2}\b|\bhurry\b/i;
 const CONFIRMSHAMING_RE = /\bhate\b|\bno thanks,\s*i prefer\b|\bmiss out\b/i;
@@ -197,12 +197,15 @@ export function applyDeterministicFixes(html: string): string {
 }
 
 function isSafePatch(original: string, output: string): boolean {
+  const trimmed = output.trim();
+  if (!trimmed || !/<[a-z][\s\S]*>/i.test(trimmed)) return false;
+  if (/<body\b/i.test(original) && !/<\/body>/i.test(trimmed)) return false;
   const a = cheerio.load(original);
-  const b = cheerio.load(output);
+  const b = cheerio.load(trimmed);
   const controls = "input,select,textarea,button,a";
   const len = ($: cheerio.CheerioAPI) => normalizeText($("body").text()).length;
   return (
-    (!/<\/html>/i.test(original) || /<\/html>\s*$/i.test(output)) &&
+    (!/<\/html>/i.test(original) || /<\/html>\s*$/i.test(trimmed)) &&
     b(controls).length >= a(controls).length &&
     len(b) >= len(a) * 0.6
   );

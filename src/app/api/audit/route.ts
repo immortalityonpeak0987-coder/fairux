@@ -28,6 +28,12 @@ for (const [ip, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10]] as const) 
   blocked.addSubnet(ip, bits, "ipv6");
 }
 
+function isBlockedIp(addr: string, family: number): boolean {
+  const mappedV4 = addr.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mappedV4) return blocked.check(mappedV4[1], "ipv4");
+  return blocked.check(addr, family === 6 ? "ipv6" : "ipv4");
+}
+
 async function safeFetch(start: URL): Promise<{ res: Response; finalUrl: string }> {
   let url = start;
   const signal = AbortSignal.timeout(10000);
@@ -35,7 +41,7 @@ async function safeFetch(start: URL): Promise<{ res: Response; finalUrl: string 
     if (url.protocol !== "http:" && url.protocol !== "https:") break;
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const addrs = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
-    if (addrs.some((a) => blocked.check(a.address, a.family === 6 ? "ipv6" : "ipv4"))) break;
+    if (addrs.some((a) => isBlockedIp(a.address, a.family))) break;
     const res = await fetch(url, {
       headers: { "User-Agent": BROWSER_USER_AGENT, Accept: "text/html" },
       redirect: "manual",
@@ -97,11 +103,15 @@ export async function POST(req: Request): Promise<Response> {
         );
       }
 
+      const contentLen = Number(res.headers.get("content-length") ?? "0");
+      if (contentLen > 300_000) {
+        return errorResponse("Page is too large (limit 300 KB). Paste the relevant section instead.", 413);
+      }
       sourceHtml = await res.text();
       if (!sourceHtml.trim()) {
         return errorResponse("The fetched page returned empty HTML.", 400);
       }
-      if (sourceHtml.length > 300_000) {
+      if (Buffer.byteLength(sourceHtml, "utf8") > 300_000) {
         return errorResponse("Page is too large (limit 300 KB). Paste the relevant section instead.", 413);
       }
       const $ = cheerio.load(sourceHtml);
@@ -111,7 +121,9 @@ export async function POST(req: Request): Promise<Response> {
         return errorResponse("This page renders with JavaScript (SPA). Paste its rendered HTML instead.", 422);
       }
       if (!$("base[href]").length) {
-        $("head").prepend($("<base>").attr("href", finalUrl));
+        const baseTag = $("<base>").attr("href", finalUrl);
+        if ($("head").length) $("head").prepend(baseTag);
+        else $.root().prepend(baseTag);
         sourceHtml = $.html();
       }
       sourceLabel = parsedUrl.hostname + (parsedUrl.pathname !== "/" ? parsedUrl.pathname : "");

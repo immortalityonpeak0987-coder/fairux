@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import type { Issue } from "../types";
 
-const MODEL = "gemini-4-hydrogen";
+const MODEL = process.env.GEMINI_MODEL ?? "gemini-4-hydrogen";
 const MAX_HTML_CHARS = 8000;
 
 const ISSUE_LIST_SCHEMA = {
