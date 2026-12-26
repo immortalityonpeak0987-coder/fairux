@@ -36,7 +36,7 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
   return (
     <section
       aria-label="Autonomous agent pipeline trace"
-      className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4 backdrop-blur-sm sm:p-5"
+      className="rounded-2xl border border-slate-800/80 bg-slate-900/55 p-4 shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-md sm:p-5"
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -68,7 +68,7 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-4 lg:gap-5">
         {CORE_AGENTS.map(({ name, icon: Icon, role }, idx) => {
           const step = stepMap.get(name);
           const isCompleted = Boolean(step);
@@ -76,16 +76,20 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
           const isPendingNow = loading && !step;
 
           return (
-            <div key={name} className="relative flex min-w-0 items-stretch">
+            <div
+              key={name}
+              style={{ animationDelay: `${idx * 85}ms` }}
+              className="step-enter relative flex min-w-0 items-stretch"
+            >
               <div
-                className={`flex w-full min-w-0 flex-col justify-between rounded-xl border p-3.5 transition-all motion-reduce:transition-none ${
+                className={`flex w-full min-w-0 flex-col justify-between rounded-xl border p-3.5 shadow-[0_8px_28px_rgba(0,0,0,0.35)] backdrop-blur-md transition-all motion-reduce:transition-none ${
                   isPendingNow
-                    ? "animate-pulse motion-reduce:animate-none border-indigo-500/30 bg-slate-950/70"
+                    ? "animate-pulse motion-reduce:animate-none border-indigo-500/40 bg-slate-950/75"
                     : isCompleted
                       ? isWarn
-                        ? "border-amber-500/30 bg-slate-950/80"
-                        : "border-emerald-500/25 bg-slate-950/80"
-                      : "border-slate-800 bg-slate-950/40"
+                        ? "border-amber-500/35 bg-slate-950/80 shadow-[0_8px_28px_rgba(245,158,11,0.08)]"
+                        : "border-emerald-500/30 bg-slate-950/80 shadow-[0_8px_28px_rgba(16,185,129,0.10)]"
+                      : "border-slate-800 bg-slate-950/50"
                 }`}
               >
                 <div>
@@ -153,7 +157,13 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
               </div>
 
               {idx < CORE_AGENTS.length - 1 && (
-                <ChevronRight className="mx-0.5 hidden h-4 w-4 shrink-0 self-center text-slate-700 lg:block" />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 -right-5 hidden h-0.5 w-5 -translate-y-1/2 items-center lg:flex"
+                >
+                  <span className="connector-beam h-0.5 w-full rounded-full bg-gradient-to-r from-emerald-500/35 via-indigo-500/45 to-cyan-500/35" />
+                  <ChevronRight className="absolute -right-1 h-3.5 w-3.5 text-emerald-400/75" />
+                </div>
               )}
             </div>
           );

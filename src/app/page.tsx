@@ -21,6 +21,7 @@ import { AgentTrace } from "../components/AgentTrace";
 import { CodeDiffView } from "../components/CodeDiffView";
 import { IssueCards } from "../components/IssueCards";
 import { PreviewCompare } from "../components/PreviewCompare";
+import { TiltCard } from "../components/TiltCard";
 import { SAMPLES } from "../lib/samples";
 import type { AgentStep, AuditResponse, SamplePage } from "../lib/types";
 
@@ -39,7 +40,7 @@ function TrustScoreRing({ before, after }: { before: number; after: number }) {
       return;
     }
     const start = performance.now();
-    const duration = 650;
+    const duration = 850;
     let raf = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
@@ -58,11 +59,22 @@ function TrustScoreRing({ before, after }: { before: number; after: number }) {
       : display >= 55
         ? "text-amber-400"
         : "text-rose-400";
+  const glowFilter =
+    display >= 85
+      ? "drop-shadow(0 0 8px rgba(52, 211, 153, 0.58))"
+      : display >= 55
+        ? "drop-shadow(0 0 7px rgba(251, 191, 36, 0.45))"
+        : "drop-shadow(0 0 7px rgba(244, 63, 94, 0.45))";
 
   return (
     <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
-      <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90" aria-hidden="true">
-        <circle cx="32" cy="32" r={radius} strokeWidth="6" fill="none" className="stroke-slate-800" />
+      <svg
+        viewBox="0 0 64 64"
+        style={{ filter: glowFilter }}
+        className="h-16 w-16 -rotate-90"
+        aria-hidden="true"
+      >
+        <circle cx="32" cy="32" r={radius} strokeWidth="6" fill="none" className="stroke-slate-800/90" />
         <circle
           cx="32"
           cy="32"
@@ -75,7 +87,7 @@ function TrustScoreRing({ before, after }: { before: number; after: number }) {
           className={`${strokeClass} stroke-current transition-[stroke-dashoffset] duration-150 motion-reduce:transition-none`}
         />
       </svg>
-      <span className="absolute text-sm font-bold text-slate-50">{display}</span>
+      <span className="absolute font-mono text-sm font-bold text-slate-50">{display}</span>
     </div>
   );
 }
@@ -279,31 +291,32 @@ export default function HomePage() {
             {SAMPLES.map((sample) => {
               const isSelected = selectedSampleId === sample.id;
               return (
-                <button
-                  key={sample.id}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleSampleClick(sample.id)}
-                  className={`group flex min-w-0 flex-col items-start rounded-xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${
-                    isSelected
-                      ? "border-indigo-500/50 bg-indigo-500/10 ring-1 ring-indigo-500/20"
-                      : "border-slate-800 bg-slate-950/70 hover:border-slate-700 hover:bg-slate-900"
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-100 group-hover:text-white">
-                      {sample.label}
-                    </span>
-                    {loading && isSelected ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-indigo-400" />
-                    ) : (
-                      <Play className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-colors group-hover:text-emerald-400" />
-                    )}
-                  </div>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-300">
-                    {sample.description}
-                  </p>
-                </button>
+                <TiltCard key={sample.id} className="rounded-xl">
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleSampleClick(sample.id)}
+                    className={`group flex h-full w-full min-w-0 flex-col items-start rounded-xl border p-3.5 text-left backdrop-blur-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${
+                      isSelected
+                        ? "border-indigo-500/50 bg-indigo-500/10 ring-1 ring-indigo-500/20"
+                        : "border-slate-800/90 bg-slate-950/75 hover:border-slate-700 hover:bg-slate-900/90"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-100 group-hover:text-white">
+                        {sample.label}
+                      </span>
+                      {loading && isSelected ? (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-indigo-400" />
+                      ) : (
+                        <Play className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-colors group-hover:text-emerald-400" />
+                      )}
+                    </div>
+                    <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-300">
+                      {sample.description}
+                    </p>
+                  </button>
+                </TiltCard>
               );
             })}
           </div>
@@ -312,7 +325,7 @@ export default function HomePage() {
         {mode === "url" && (
           <div className="flex flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
-              <Globe className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Globe className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="url"
                 value={urlInput}
@@ -322,22 +335,24 @@ export default function HomePage() {
                 }}
                 placeholder="https://example.com/checkout"
                 aria-label="Target webpage URL"
-                className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pr-4 pl-10 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-slate-950 py-2.5 pr-4 pl-10 text-sm text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
               />
             </div>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleRunManual}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Play className="h-4 w-4" />
-              )}
-              Run Autonomous Audit
-            </button>
+            <div className="shimmer-border inline-flex shrink-0 rounded-xl p-[1px] shadow-[0_0_20px_rgba(16,185,129,0.22)]">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleRunManual}
+                className={`${loading ? "scan-beam" : ""} inline-flex w-full items-center justify-center gap-2 rounded-[11px] bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-90`}
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <Play className="h-4 w-4" />
+                )}
+                {loading ? "Scanning…" : "Run Autonomous Audit"}
+              </button>
+            </div>
           </div>
         )}
 
@@ -349,22 +364,24 @@ export default function HomePage() {
               placeholder="<!DOCTYPE html><html><body>...</body></html>"
               aria-label="HTML markup to audit"
               rows={6}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
             <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={handleRunManual}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Play className="h-4 w-4" />
-                )}
-                Run Autonomous Audit
-              </button>
+              <div className="shimmer-border inline-flex rounded-xl p-[1px] shadow-[0_0_20px_rgba(16,185,129,0.22)]">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleRunManual}
+                  className={`${loading ? "scan-beam" : ""} inline-flex items-center gap-2 rounded-[11px] bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-90`}
+                >
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                  ) : (
+                    <Play className="h-4 w-4" />
+                  )}
+                  {loading ? "Scanning…" : "Run Autonomous Audit"}
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -418,92 +435,100 @@ export default function HomePage() {
           <>
             {/* KPI Strip */}
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="flex items-center gap-3.5 rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <TrustScoreRing before={result.beforeScore} after={result.afterScore} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between text-xs text-slate-300">
-                    <span>Trust Score</span>
-                    <TrendingUp className="h-4 w-4 text-emerald-400" />
+              <TiltCard className="rounded-2xl">
+                <div className="flex h-full items-center gap-3.5 rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 backdrop-blur-md">
+                  <TrustScoreRing before={result.beforeScore} after={result.afterScore} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between text-xs text-slate-300">
+                      <span>Trust Score</span>
+                      <TrendingUp className="h-4 w-4 text-emerald-400" />
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
+                      <span className="text-lg font-bold text-slate-300">
+                        {result.beforeScore}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                      <span className="text-lg font-bold text-slate-50">
+                        {result.afterScore}
+                      </span>
+                      <span
+                        className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                          scoreDelta > 0
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                            : "border-slate-700 bg-slate-800 text-slate-200"
+                        }`}
+                      >
+                        {scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-300">
+                      {result.beforeIssues.length} issues → {result.afterIssues.length}
+                    </p>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-                    <span className="text-lg font-bold text-slate-300">
-                      {result.beforeScore}
+                </div>
+              </TiltCard>
+
+              <TiltCard className="rounded-2xl">
+                <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 backdrop-blur-md">
+                  <div className="flex items-center justify-between text-xs text-slate-300">
+                    <span>Violations Fixed</span>
+                    <ShieldCheck className="h-4 w-4 text-indigo-400" />
+                  </div>
+                  <div className="mt-2 flex items-baseline gap-2">
+                    <span className="text-2xl font-bold text-rose-300">
+                      {result.beforeIssues.length}
                     </span>
-                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                    <span className="text-lg font-bold text-slate-50">
-                      {result.afterScore}
+                    <ArrowRight className="h-4 w-4 text-slate-400" />
+                    <span className="text-2xl font-bold text-emerald-300">
+                      {result.afterIssues.length}
                     </span>
+                    <span className="ml-auto rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-xs font-medium text-indigo-200">
+                      {fixedCount} fixed
+                    </span>
+                  </div>
+                </div>
+              </TiltCard>
+
+              <TiltCard className="rounded-2xl">
+                <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 backdrop-blur-md">
+                  <div className="flex items-center justify-between text-xs text-slate-300">
+                    <span>Self-Correction Status</span>
+                    <RefreshCw
+                      className={`h-4 w-4 ${
+                        result.selfCorrected ? "text-amber-400" : "text-emerald-400"
+                      }`}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
                     <span
-                      className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                        scoreDelta > 0
-                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                          : "border-slate-700 bg-slate-800 text-slate-200"
+                      className={`text-lg font-bold ${
+                        result.selfCorrected ? "text-amber-300" : "text-emerald-300"
                       }`}
                     >
-                      {scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta}
+                      {result.selfCorrected ? "Retry Executed" : "Clean First Pass"}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-300">
-                    {result.beforeIssues.length} issues → {result.afterIssues.length}
-                  </p>
                 </div>
-              </div>
+              </TiltCard>
 
-              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-300">
-                  <span>Violations Fixed</span>
-                  <ShieldCheck className="h-4 w-4 text-indigo-400" />
+              <TiltCard className="rounded-2xl">
+                <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 backdrop-blur-md">
+                  <div className="flex items-center justify-between text-xs text-slate-300">
+                    <span>Total Agent Latency</span>
+                    <Timer className="h-4 w-4 text-sky-400" />
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
+                    <span className="font-mono text-2xl font-bold text-slate-50">
+                      {totalLatencyMs >= 1000
+                        ? `${(totalLatencyMs / 1000).toFixed(2)}s`
+                        : `${totalLatencyMs}ms`}
+                    </span>
+                    <span className="text-xs text-slate-300">
+                      across {result.steps.length} steps
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-rose-300">
-                    {result.beforeIssues.length}
-                  </span>
-                  <ArrowRight className="h-4 w-4 text-slate-400" />
-                  <span className="text-2xl font-bold text-emerald-300">
-                    {result.afterIssues.length}
-                  </span>
-                  <span className="ml-auto rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-xs font-medium text-indigo-200">
-                    {fixedCount} fixed
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-300">
-                  <span>Self-Correction Status</span>
-                  <RefreshCw
-                    className={`h-4 w-4 ${
-                      result.selfCorrected ? "text-amber-400" : "text-emerald-400"
-                    }`}
-                  />
-                </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <span
-                    className={`text-lg font-bold ${
-                      result.selfCorrected ? "text-amber-300" : "text-emerald-300"
-                    }`}
-                  >
-                    {result.selfCorrected ? "Retry Executed" : "Clean First Pass"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-300">
-                  <span>Total Agent Latency</span>
-                  <Timer className="h-4 w-4 text-sky-400" />
-                </div>
-                <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
-                  <span className="font-mono text-2xl font-bold text-slate-50">
-                    {totalLatencyMs >= 1000
-                      ? `${(totalLatencyMs / 1000).toFixed(2)}s`
-                      : `${totalLatencyMs}ms`}
-                  </span>
-                  <span className="text-xs text-slate-300">
-                    across {result.steps.length} steps
-                  </span>
-                </div>
-              </div>
+              </TiltCard>
             </section>
 
             {/* Agent Stepper */}
