@@ -1,7 +1,7 @@
 "use client";
 
-import { Columns2, Eye, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Columns2, Eye, ShieldAlert, ShieldCheck, Tag } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Issue } from "../lib/types";
 
 interface PreviewCompareProps {
@@ -14,6 +14,14 @@ interface PreviewCompareProps {
 }
 
 type ViewMode = "split" | "before" | "after";
+
+interface CalloutEntry {
+  selector: string;
+  label: string;
+  tooltip: string;
+  bg: string;
+  outlineCss?: string;
+}
 
 function isSafeCssSelector(selector: string): boolean {
   const s = selector.trim();
@@ -46,6 +54,146 @@ function injectHighlightStyles(html: string, issues: Issue[]): string {
   return `${styleBlock}\n${html}`;
 }
 
+function groupBySelector(issues: Issue[]): Map<string, Issue[]> {
+  const map = new Map<string, Issue[]>();
+  for (const issue of issues) {
+    if (!isSafeCssSelector(issue.selector)) continue;
+    const list = map.get(issue.selector);
+    if (list) list.push(issue);
+    else map.set(issue.selector, [issue]);
+  }
+  return map;
+}
+
+function uniqueRules(issues: Issue[]): string {
+  return Array.from(new Set(issues.map((i) => i.rule))).join(" + ");
+}
+
+function uniqueTooltip(issues: Issue[]): string {
+  return Array.from(new Set(issues.map((i) => i.message))).join("\n");
+}
+
+function renderAnnotations(
+  iframe: HTMLIFrameElement | null,
+  entries: CalloutEntry[],
+  show: boolean
+): void {
+  const doc = iframe?.contentDocument;
+  const win = iframe?.contentWindow;
+  if (!doc || !doc.body || !win) return;
+
+  doc.querySelectorAll('[data-fairux-annotations="true"]').forEach((n) => n.remove());
+  doc.querySelectorAll('style[data-fairux-after-outline="true"]').forEach((n) => n.remove());
+
+  if (!show || entries.length === 0) return;
+
+  if (win.getComputedStyle(doc.body).position === "static") {
+    doc.body.style.position = "relative";
+  }
+
+  const outlineRules = entries
+    .filter((e) => e.outlineCss)
+    .map((e) => `${e.selector} { ${e.outlineCss} }`)
+    .join("\n");
+  if (outlineRules) {
+    const styleEl = doc.createElement("style");
+    styleEl.setAttribute("data-fairux-after-outline", "true");
+    styleEl.textContent = outlineRules;
+    (doc.head ?? doc.body).appendChild(styleEl);
+  }
+
+  const overlay = doc.createElement("div");
+  overlay.setAttribute("data-fairux-annotations", "true");
+  overlay.style.cssText =
+    "position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:99999;";
+  doc.body.appendChild(overlay);
+
+  const bodyRect = doc.body.getBoundingClientRect();
+  const maxWidth = Math.max(doc.documentElement.clientWidth, doc.body.clientWidth, 300);
+  const placed: { left: number; right: number; top: number }[] = [];
+
+  for (const entry of entries) {
+    let target: Element | null = null;
+    try {
+      target = doc.querySelector(entry.selector);
+    } catch {
+      continue;
+    }
+    if (!target) continue;
+
+    const rect = target.getBoundingClientRect();
+    const relTop = rect.top - bodyRect.top;
+    const relLeft = rect.left - bodyRect.left;
+
+    const wrap = doc.createElement("div");
+    wrap.style.cssText = "position:absolute;pointer-events:auto;z-index:99999;";
+
+    const pill = doc.createElement("div");
+    pill.textContent = entry.label;
+    pill.title = entry.tooltip;
+    pill.style.cssText = [
+      `background:${entry.bg}`,
+      "color:#ffffff",
+      "font-family:system-ui,-apple-system,sans-serif",
+      "font-size:10px",
+      "font-weight:700",
+      "line-height:1.4",
+      "padding:2px 8px",
+      "border-radius:999px",
+      "box-shadow:0 2px 8px rgba(0,0,0,0.28)",
+      "max-width:240px",
+      "white-space:nowrap",
+      "overflow:hidden",
+      "text-overflow:ellipsis",
+      "pointer-events:auto",
+      "cursor:help",
+    ].join(";");
+
+    const placeBelow = relTop < 26;
+    const arrow = doc.createElement("div");
+    arrow.style.cssText = [
+      "width:0",
+      "height:0",
+      "border-left:5px solid transparent",
+      "border-right:5px solid transparent",
+      placeBelow
+        ? `border-bottom:5px solid ${entry.bg}`
+        : `border-top:5px solid ${entry.bg}`,
+      "position:absolute",
+      placeBelow ? "top:-4px" : "bottom:-4px",
+      "left:12px",
+    ].join(";");
+
+    wrap.appendChild(pill);
+    wrap.appendChild(arrow);
+    overlay.appendChild(wrap);
+
+    const pillWidth = Math.min(wrap.getBoundingClientRect().width || 120, 240);
+    const pillHeight = wrap.getBoundingClientRect().height || 18;
+    const clampedLeft = Math.max(4, Math.min(relLeft, maxWidth - pillWidth - 4));
+    let top = placeBelow
+      ? rect.bottom - bodyRect.top + 6
+      : relTop - pillHeight - 6;
+
+    // Nudge vertically by 24px if two callouts collide.
+    for (const prev of placed) {
+      const overlapsX = clampedLeft < prev.right + 4 && clampedLeft + pillWidth > prev.left - 4;
+      const overlapsY = Math.abs(top - prev.top) < 22;
+      if (overlapsX && overlapsY) {
+        top += 24;
+      }
+    }
+    top = Math.max(4, top);
+
+    const anchorX = Math.max(8, Math.min(pillWidth - 16, relLeft - clampedLeft + Math.min(rect.width / 2, 20)));
+    arrow.style.left = `${anchorX}px`;
+    wrap.style.left = `${clampedLeft}px`;
+    wrap.style.top = `${top}px`;
+
+    placed.push({ left: clampedLeft, right: clampedLeft + pillWidth, top });
+  }
+}
+
 export function PreviewCompare({
   beforeHtml,
   afterHtml,
@@ -55,12 +203,72 @@ export function PreviewCompare({
   focusNonce = 0,
 }: PreviewCompareProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("split");
+  const [showLabels, setShowLabels] = useState(true);
   const beforeIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const afterIframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const highlightedBefore = useMemo(
     () => injectHighlightStyles(beforeHtml, beforeIssues),
     [beforeHtml, beforeIssues]
   );
+
+  const beforeEntries = useMemo<CalloutEntry[]>(() => {
+    const grouped = groupBySelector(beforeIssues);
+    return Array.from(grouped.entries()).map(([selector, list]) => ({
+      selector,
+      label: uniqueRules(list),
+      tooltip: uniqueTooltip(list),
+      bg: "#dc2626",
+    }));
+  }, [beforeIssues]);
+
+  const afterEntries = useMemo<CalloutEntry[]>(() => {
+    const beforeMap = groupBySelector(beforeIssues);
+    const afterMap = groupBySelector(afterIssues);
+    const entries: CalloutEntry[] = [];
+
+    for (const [selector, list] of beforeMap.entries()) {
+      if (afterMap.has(selector)) continue;
+      entries.push({
+        selector,
+        label: `✓ Fixed: ${uniqueRules(list)}`,
+        tooltip: `Resolved:\n${uniqueTooltip(list)}`,
+        bg: "#059669",
+        outlineCss: "outline: 2px dashed #10b981 !important; outline-offset: 2px !important;",
+      });
+    }
+
+    for (const [selector, list] of afterMap.entries()) {
+      const labelText = Array.from(
+        new Set(list.map((i) => i.reviewTag ?? i.rule))
+      ).join(" + ");
+      entries.push({
+        selector,
+        label: `⚠ ${labelText}`,
+        tooltip: uniqueTooltip(list),
+        bg: "#d97706",
+        outlineCss: "outline: 2px solid #f59e0b !important; outline-offset: 2px !important;",
+      });
+    }
+
+    return entries;
+  }, [beforeIssues, afterIssues]);
+
+  const syncBeforeAnnotations = useCallback(() => {
+    renderAnnotations(beforeIframeRef.current, beforeEntries, showLabels);
+  }, [beforeEntries, showLabels]);
+
+  const syncAfterAnnotations = useCallback(() => {
+    renderAnnotations(afterIframeRef.current, afterEntries, showLabels);
+  }, [afterEntries, showLabels]);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      syncBeforeAnnotations();
+      syncAfterAnnotations();
+    }, 30);
+    return () => window.clearTimeout(id);
+  }, [syncBeforeAnnotations, syncAfterAnnotations, viewMode, beforeHtml, afterHtml]);
 
   useEffect(() => {
     if (!focusSelector || !isSafeCssSelector(focusSelector)) return;
@@ -120,26 +328,42 @@ export function PreviewCompare({
           </span>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-slate-900 p-1">
-          {buttons.map(({ id, label, icon: Icon }) => {
-            const active = viewMode === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setViewMode(id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-                  active
-                    ? "bg-indigo-500/20 text-indigo-100 ring-1 ring-indigo-500/40"
-                    : "text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={showLabels}
+            onClick={() => setShowLabels((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+              showLabels
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+                : "border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
+            }`}
+          >
+            <Tag className="h-3.5 w-3.5" />
+            Labels
+          </button>
+
+          <div className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-slate-900 p-1">
+            {buttons.map(({ id, label, icon: Icon }) => {
+              const active = viewMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setViewMode(id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                    active
+                      ? "bg-indigo-500/20 text-indigo-100 ring-1 ring-indigo-500/40"
+                      : "text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -163,6 +387,7 @@ export function PreviewCompare({
             </div>
             <iframe
               ref={beforeIframeRef}
+              onLoad={syncBeforeAnnotations}
               title="Before remediation preview"
               sandbox="allow-same-origin"
               srcDoc={highlightedBefore}
@@ -193,6 +418,8 @@ export function PreviewCompare({
               </span>
             </div>
             <iframe
+              ref={afterIframeRef}
+              onLoad={syncAfterAnnotations}
               title="After remediation preview"
               sandbox="allow-same-origin"
               srcDoc={afterHtml}
