@@ -4,8 +4,8 @@ import type { Issue } from "../types";
 
 const MODEL = "gemini-4-hydrogen";
 
-const URGENCY_RE = /\bonly\s+.+\s+left\b|\b\d{1,2}:\d{2}\b|\bhurry\b/i;
-const CONFIRMSHAMING_RE = /\bhate\b|\bmiss out\b|\bprefer\b/i;
+const URGENCY_RE = /\bonly\s+\d+\s+left\b|\b(?:ends?|expires?)\s+in\s+\d{1,2}:\d{2}\b|\bhurry\b/i;
+const CONFIRMSHAMING_RE = /\bhate\b|\bno thanks,\s*i prefer\b|\bmiss out\b/i;
 const FEE_TEXT_RE = /\b(fee|charge|charged|renewal|auto-renewal|surcharge|handling)\b/i;
 const LIGHT_GRAY_COLOR_RE =
   /#(?:999|aaa|bbb|ccc|ddd|999999|aaaaaa|bbbbbb|cccccc|dddddd)\b/gi;
@@ -196,6 +196,18 @@ export function applyDeterministicFixes(html: string): string {
   return $.html();
 }
 
+function isSafePatch(original: string, output: string): boolean {
+  const a = cheerio.load(original);
+  const b = cheerio.load(output);
+  const controls = "input,select,textarea,button,a";
+  const len = ($: cheerio.CheerioAPI) => normalizeText($("body").text()).length;
+  return (
+    (!/<\/html>/i.test(original) || /<\/html>\s*$/i.test(output)) &&
+    b(controls).length >= a(controls).length &&
+    len(b) >= len(a) * 0.6
+  );
+}
+
 export async function runPatcher(
   html: string,
   issues: Issue[],
@@ -227,6 +239,7 @@ export async function runPatcher(
     const interaction = await ai.interactions.create({
       model: MODEL,
       store: false,
+      generation_config: { thinking_level: "low" },
       system_instruction:
         "You are an automated HTML remediation agent. Return ONLY the complete, valid patched HTML document. Do NOT include markdown code fences, backticks, or any commentary.",
       input: `${retryNote}Patch the HTML document below to fix EVERY listed issue while preserving layout, visual polish, and legitimate functionality.
@@ -246,12 +259,13 @@ ${JSON.stringify(issues, null, 2)}
 
 Original HTML:
 ${html}`,
-    });
+    }, { timeout: 45_000, maxRetries: 1 });
 
     const cleaned = stripCodeFences(interaction.output_text ?? "");
-    const candidate = cleaned || html;
-    const patchedHtml =
-      isRetry || !cleaned ? applyDeterministicFixes(candidate) : candidate;
+    if (interaction.status !== "completed" || !isSafePatch(html, cleaned)) {
+      throw new Error(`Patch rejected (status: ${interaction.status})`);
+    }
+    const patchedHtml = isRetry ? applyDeterministicFixes(cleaned) : cleaned;
 
     return {
       patchedHtml,

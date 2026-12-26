@@ -61,6 +61,7 @@ export async function runAuditor(
     const interaction = await ai.interactions.create({
       model: MODEL,
       store: false,
+      generation_config: { thinking_level: "low" },
       system_instruction:
         "You are a UX compliance and accessibility policy auditor specializing in India's CCPA Guidelines for Prevention and Regulation of Dark Patterns (2023) and WCAG 2.1 AA. Return only a valid JSON array matching the requested schema.",
       input: `Refine the detected issues below using the HTML snippet.
@@ -80,7 +81,7 @@ ${truncatedHtml}`,
         mime_type: "application/json",
         schema: ISSUE_LIST_SCHEMA,
       },
-    });
+    }, { timeout: 30_000, maxRetries: 1 });
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
@@ -97,11 +98,19 @@ ${truncatedHtml}`,
       throw new Error("Auditor returned no valid issues");
     }
 
+    const byId = new Map(valid.map((v) => [v.id, v]));
+    const refined = rawIssues.map((r) => {
+      const l = byId.get(r.id);
+      return l ? { ...r, citation: l.rule, message: l.message, fixHint: l.fixHint } : r;
+    });
+    const extras = valid.filter((v) => v.id.startsWith("audit-extra-")).slice(0, 2);
+
     return {
-      issues: valid,
+      issues: [...refined, ...extras],
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
     };
-  } catch {
+  } catch (err) {
+    console.error("Auditor Gemini error:", err);
     return {
       issues: rawIssues,
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),

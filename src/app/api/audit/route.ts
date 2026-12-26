@@ -1,3 +1,6 @@
+import * as cheerio from "cheerio";
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
 import { runClosedLoopAudit } from "../../../lib/agents/verifier";
 import { SAMPLES } from "../../../lib/samples";
 
@@ -13,6 +16,36 @@ const BROWSER_USER_AGENT =
 
 function errorResponse(message: string, status = 400): Response {
   return Response.json({ error: message }, { status });
+}
+
+export const maxDuration = 120;
+
+const blocked = new BlockList();
+for (const [ip, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16]] as const) {
+  blocked.addSubnet(ip, bits, "ipv4");
+}
+for (const [ip, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10]] as const) {
+  blocked.addSubnet(ip, bits, "ipv6");
+}
+
+async function safeFetch(start: URL): Promise<{ res: Response; finalUrl: string }> {
+  let url = start;
+  const signal = AbortSignal.timeout(10000);
+  for (let hop = 0; hop < 4; hop++) {
+    if (url.protocol !== "http:" && url.protocol !== "https:") break;
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const addrs = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
+    if (addrs.some((a) => blocked.check(a.address, a.family === 6 ? "ipv6" : "ipv4"))) break;
+    const res = await fetch(url, {
+      headers: { "User-Agent": BROWSER_USER_AGENT, Accept: "text/html" },
+      redirect: "manual",
+      signal,
+    });
+    const next = res.headers.get("location");
+    if (res.status < 300 || res.status >= 400 || !next) return { res, finalUrl: url.toString() };
+    url = new URL(next, url);
+  }
+  throw new Error("Blocked URL");
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -55,13 +88,7 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     try {
-      const res = await fetch(parsedUrl.toString(), {
-        headers: {
-          "User-Agent": BROWSER_USER_AGENT,
-          Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-        },
-        signal: AbortSignal.timeout(10000),
-      });
+      const { res, finalUrl } = await safeFetch(parsedUrl);
 
       if (!res.ok) {
         return errorResponse(
@@ -73,6 +100,19 @@ export async function POST(req: Request): Promise<Response> {
       sourceHtml = await res.text();
       if (!sourceHtml.trim()) {
         return errorResponse("The fetched page returned empty HTML.", 400);
+      }
+      if (sourceHtml.length > 300_000) {
+        return errorResponse("Page is too large (limit 300 KB). Paste the relevant section instead.", 413);
+      }
+      const $ = cheerio.load(sourceHtml);
+      const visible = $("body").clone();
+      visible.find("script,style,noscript").remove();
+      if (visible.text().trim().length < 80 && !visible.find("input,button,a,img").length && $("script").length) {
+        return errorResponse("This page renders with JavaScript (SPA). Paste its rendered HTML instead.", 422);
+      }
+      if (!$("base[href]").length) {
+        $("head").prepend($("<base>").attr("href", finalUrl));
+        sourceHtml = $.html();
       }
       sourceLabel = parsedUrl.hostname + (parsedUrl.pathname !== "/" ? parsedUrl.pathname : "");
     } catch (err) {

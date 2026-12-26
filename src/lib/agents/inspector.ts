@@ -9,7 +9,7 @@ export interface InspectorResult {
 
 type DomNode = Parameters<cheerio.CheerioAPI>[0];
 
-const URGENCY_RE = /\bonly\s+.+\s+left\b|\b\d{1,2}:\d{2}\b|\bhurry\b/i;
+const URGENCY_RE = /\bonly\s+\d+\s+left\b|\b(?:ends?|expires?)\s+in\s+\d{1,2}:\d{2}\b|\bhurry\b/i;
 const CONFIRMSHAMING_RE = /\bhate\b|\bno thanks,\s*i prefer\b|\bmiss out\b/i;
 const FEE_TEXT_RE = /\b(fee|charge|charged|renewal|auto-renewal|surcharge|handling)\b/i;
 const LIGHT_GRAY_HEX_RE = /^#(?:aaa|bbb|ccc|ddd|aaaaaa|bbbbbb|cccccc|dddddd)$/i;
@@ -106,7 +106,7 @@ function getSelector($: cheerio.CheerioAPI, el: DomNode): string {
         : "";
 
     const classSuffix = classes.length > 0 ? `.${classes.slice(0, 2).join(".")}` : "";
-    parts.unshift(`${tag}${classSuffix}${nth}`);
+    parts.unshift(`${tag}${nth}`);
 
     if (tag === "body" || tag === "html") break;
     current = parent;

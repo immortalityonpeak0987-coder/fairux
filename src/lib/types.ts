@@ -6,6 +6,7 @@ export interface Issue {
   severity: "critical" | "warning";
   message: string;
   fixHint: string;
+  citation?: string;
 }
 
 export interface AgentStep {
