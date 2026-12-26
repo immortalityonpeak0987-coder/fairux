@@ -43,7 +43,7 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
           <span
             className={`h-2 w-2 rounded-full ${
               loading
-                ? "animate-pulse bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.8)]"
+                ? "animate-pulse motion-reduce:animate-none bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.8)]"
                 : "bg-emerald-400"
             }`}
           />
@@ -71,15 +71,16 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-4">
         {CORE_AGENTS.map(({ name, icon: Icon, role }, idx) => {
           const step = stepMap.get(name);
-          const isCompleted = Boolean(step) && !loading;
+          const isCompleted = Boolean(step);
           const isWarn = step?.status === "warn";
+          const isPendingNow = loading && !step;
 
           return (
-            <div key={name} className="relative flex items-stretch">
+            <div key={name} className="relative flex min-w-0 items-stretch">
               <div
-                className={`flex w-full flex-col justify-between rounded-xl border p-3.5 transition-all ${
-                  loading
-                    ? "animate-pulse border-indigo-500/30 bg-slate-950/70"
+                className={`flex w-full min-w-0 flex-col justify-between rounded-xl border p-3.5 transition-all motion-reduce:transition-none ${
+                  isPendingNow
+                    ? "animate-pulse motion-reduce:animate-none border-indigo-500/30 bg-slate-950/70"
                     : isCompleted
                       ? isWarn
                         ? "border-amber-500/30 bg-slate-950/80"
@@ -89,10 +90,10 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
                         className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${
-                          loading
+                          isPendingNow
                             ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
                             : isWarn
                               ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
@@ -103,12 +104,12 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold text-slate-100">{name}</p>
-                        <p className="truncate text-[11px] text-slate-400">{role}</p>
+                        <p className="truncate text-xs text-slate-300">{role}</p>
                       </div>
                     </div>
 
-                    {loading ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-400" />
+                    {isPendingNow ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-indigo-400" />
                     ) : step ? (
                       isWarn ? (
                         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
@@ -118,31 +119,31 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
                     ) : null}
                   </div>
 
-                  <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-slate-400">
-                    {loading ? "Analyzing DOM and policy rules…" : step?.summary ?? "Pending"}
+                  <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-slate-300">
+                    {isPendingNow ? "Waiting for step…" : step?.summary ?? "Pending"}
                   </p>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-medium tracking-wider text-slate-500 uppercase">
+                    <span className="text-xs font-medium tracking-wider text-slate-400 uppercase">
                       Step {idx + 1}
                     </span>
-                    {step?.engine && !loading && (
+                    {step?.engine && (
                       <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        className={`rounded px-1.5 py-0.5 text-xs font-semibold uppercase ${
                           step.engine === "gemini"
-                            ? "border border-indigo-500/30 bg-indigo-500/15 text-indigo-300"
-                            : "border border-slate-700 bg-slate-800 text-slate-300"
+                            ? "border border-indigo-500/30 bg-indigo-500/15 text-indigo-200"
+                            : "border border-slate-700 bg-slate-800 text-slate-200"
                         }`}
                       >
                         {step.engine}
                       </span>
                     )}
                   </div>
-                  {step && !loading ? (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-300">
-                      <Clock className="h-2.5 w-2.5 text-slate-400" />
+                  {step ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-800/80 px-1.5 py-0.5 font-mono text-xs font-medium text-slate-200">
+                      <Clock className="h-3 w-3 text-slate-300" />
                       {step.durationMs}ms
                     </span>
                   ) : (

@@ -6,15 +6,20 @@ import { runPatcher } from "./patcher";
 
 export async function runClosedLoopAudit(
   html: string,
-  sourceLabel: string
+  sourceLabel: string,
+  onStep?: (step: AgentStep) => void
 ): Promise<AuditResponse> {
   const steps: AgentStep[] = [];
+  const pushStep = (step: AgentStep) => {
+    steps.push(step);
+    onStep?.(step);
+  };
 
   // Step 1: Deterministic DOM inspection
   const initialScan = runInspector(html);
   const beforeIssues = initialScan.issues;
   const beforeScore = initialScan.score;
-  steps.push({
+  pushStep({
     agent: "Inspector Agent",
     status: beforeIssues.length > 0 ? "warn" : "done",
     durationMs: initialScan.durationMs,
@@ -26,7 +31,7 @@ export async function runClosedLoopAudit(
   const audited = await runAuditor(html, beforeIssues);
   const auditedIssues = audited.issues;
   const addedCount = Math.max(0, auditedIssues.length - beforeIssues.length);
-  steps.push({
+  pushStep({
     agent: "Policy Auditor",
     status: audited.engine === "gemini" ? "done" : "warn",
     durationMs: audited.durationMs,
@@ -60,7 +65,7 @@ export async function runClosedLoopAudit(
 
   if (patchResult.rejectedReason) {
     selfCorrected = true;
-    steps.push({
+    pushStep({
       agent: "Patch Agent",
       status: "warn",
       durationMs: patchResult.durationMs,
@@ -75,7 +80,7 @@ export async function runClosedLoopAudit(
       patchResult.rejectedReason,
       true
     );
-    steps.push({
+    pushStep({
       agent: "Patch Retry",
       status: retryRejectPatch.engine === "gemini" ? "fixed" : "warn",
       durationMs: retryRejectPatch.durationMs,
@@ -88,7 +93,7 @@ export async function runClosedLoopAudit(
     patchResult = retryRejectPatch;
   } else {
     const patchChanged = patchResult.patchedHtml !== html;
-    steps.push({
+    pushStep({
       agent: "Patch Agent",
       status: auditedIssues.length === 0 ? "done" : patchChanged ? "fixed" : "warn",
       durationMs: patchResult.durationMs,
@@ -111,7 +116,7 @@ export async function runClosedLoopAudit(
   let afterIssues = firstVerify.issues;
   let afterScore = firstVerify.score;
   const fixableAfter = afterIssues.filter((i) => i.reviewTag !== "needs developer fix");
-  steps.push({
+  pushStep({
     agent: "Verifier Agent",
     status: fixableAfter.length === 0 ? (afterIssues.length === 0 ? "done" : "warn") : "warn",
     durationMs: firstVerify.durationMs,
@@ -135,7 +140,7 @@ export async function runClosedLoopAudit(
     afterIssues = retryVerify.issues;
     afterScore = retryVerify.score;
 
-    steps.push({
+    pushStep({
       agent: "Verifier Self-Correction",
       status: afterIssues.length === 0 ? "fixed" : "warn",
       durationMs: retryPatch.durationMs + retryVerify.durationMs,

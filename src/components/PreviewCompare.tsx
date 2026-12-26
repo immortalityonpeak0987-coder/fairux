@@ -1,7 +1,7 @@
 "use client";
 
 import { Columns2, Eye, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Issue } from "../lib/types";
 
 interface PreviewCompareProps {
@@ -9,6 +9,8 @@ interface PreviewCompareProps {
   afterHtml: string;
   beforeIssues: Issue[];
   afterIssues: Issue[];
+  focusSelector?: string | null;
+  focusNonce?: number;
 }
 
 type ViewMode = "split" | "before" | "after";
@@ -49,13 +51,54 @@ export function PreviewCompare({
   afterHtml,
   beforeIssues,
   afterIssues,
+  focusSelector,
+  focusNonce = 0,
 }: PreviewCompareProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("split");
+  const beforeIframeRef = useRef<HTMLIFrameElement | null>(null);
 
   const highlightedBefore = useMemo(
     () => injectHighlightStyles(beforeHtml, beforeIssues),
     [beforeHtml, beforeIssues]
   );
+
+  useEffect(() => {
+    if (!focusSelector || !isSafeCssSelector(focusSelector)) return;
+    if (viewMode === "after") setViewMode("split");
+
+    let timer: number | undefined;
+    const runFlash = () => {
+      const doc = beforeIframeRef.current?.contentDocument;
+      if (!doc) return;
+      let target: HTMLElement | null = null;
+      try {
+        target = doc.querySelector<HTMLElement>(focusSelector);
+      } catch {
+        return;
+      }
+      if (!target) return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      const prevShadow = target.style.boxShadow;
+      const prevOutline = target.style.outline;
+      const prevOffset = target.style.outlineOffset;
+      target.style.boxShadow = "0 0 0 6px rgba(245, 158, 11, 0.55)";
+      target.style.outline = "3px solid #f59e0b";
+      target.style.outlineOffset = "3px";
+      timer = window.setTimeout(() => {
+        if (!target) return;
+        target.style.boxShadow = prevShadow;
+        target.style.outline = prevOutline;
+        target.style.outlineOffset = prevOffset;
+      }, 1800);
+    };
+
+    const delay = window.setTimeout(runFlash, 80);
+    return () => {
+      window.clearTimeout(delay);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [focusSelector, focusNonce, viewMode]);
 
   const buttons: { id: ViewMode; label: string; icon: typeof Columns2 }[] = [
     { id: "split", label: "Side-by-Side", icon: Columns2 },
@@ -66,8 +109,8 @@ export function PreviewCompare({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <Eye className="h-3.5 w-3.5 text-slate-500" />
+        <div className="flex items-center gap-2 text-xs text-slate-300">
+          <Eye className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           <span>
             Red outlines highlight{" "}
             <strong className="font-semibold text-rose-300">
@@ -77,18 +120,19 @@ export function PreviewCompare({
           </span>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-slate-900 p-1">
           {buttons.map(({ id, label, icon: Icon }) => {
             const active = viewMode === id;
             return (
               <button
                 key={id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setViewMode(id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                   active
-                    ? "bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40"
-                    : "text-slate-400 hover:bg-slate-800/70 hover:text-slate-200"
+                    ? "bg-indigo-500/20 text-indigo-100 ring-1 ring-indigo-500/40"
+                    : "text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -113,11 +157,12 @@ export function PreviewCompare({
                   Before (Issues Highlighted)
                 </span>
               </div>
-              <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-300">
+              <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-xs font-medium text-rose-300">
                 {beforeIssues.length} flagged
               </span>
             </div>
             <iframe
+              ref={beforeIframeRef}
               title="Before remediation preview"
               sandbox="allow-same-origin"
               srcDoc={highlightedBefore}
@@ -136,7 +181,7 @@ export function PreviewCompare({
                 </span>
               </div>
               <span
-                className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
                   afterIssues.length === 0
                     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                     : "border-amber-500/30 bg-amber-500/10 text-amber-300"

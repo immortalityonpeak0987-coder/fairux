@@ -16,16 +16,69 @@ import {
   Timer,
   TrendingUp,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AgentTrace } from "../components/AgentTrace";
 import { CodeDiffView } from "../components/CodeDiffView";
 import { IssueCards } from "../components/IssueCards";
 import { PreviewCompare } from "../components/PreviewCompare";
 import { SAMPLES } from "../lib/samples";
-import type { AuditResponse, SamplePage } from "../lib/types";
+import type { AgentStep, AuditResponse, SamplePage } from "../lib/types";
 
 type InputMode = "sample" | "url" | "html";
 type WorkspaceTab = "preview" | "issues" | "diff";
+
+function TrustScoreRing({ before, after }: { before: number; after: number }) {
+  const [display, setDisplay] = useState(before);
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+
+  useEffect(() => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || before === after) {
+      setDisplay(after);
+      return;
+    }
+    const start = performance.now();
+    const duration = 650;
+    let raf = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(Math.round(before + (after - before) * eased));
+      if (t < 1) raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [before, after]);
+
+  const offset = circumference * (1 - Math.max(0, Math.min(100, display)) / 100);
+  const strokeClass =
+    display >= 85
+      ? "text-emerald-400"
+      : display >= 55
+        ? "text-amber-400"
+        : "text-rose-400";
+
+  return (
+    <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+      <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90" aria-hidden="true">
+        <circle cx="32" cy="32" r={radius} strokeWidth="6" fill="none" className="stroke-slate-800" />
+        <circle
+          cx="32"
+          cy="32"
+          r={radius}
+          strokeWidth="6"
+          fill="none"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          className={`${strokeClass} stroke-current transition-[stroke-dashoffset] duration-150 motion-reduce:transition-none`}
+        />
+      </svg>
+      <span className="absolute text-sm font-bold text-slate-50">{display}</span>
+    </div>
+  );
+}
 
 export default function HomePage() {
   const [mode, setMode] = useState<InputMode>("sample");
@@ -33,9 +86,12 @@ export default function HomePage() {
   const [urlInput, setUrlInput] = useState("");
   const [htmlInput, setHtmlInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [liveSteps, setLiveSteps] = useState<AgentStep[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AuditResponse | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("preview");
+  const [focusSelector, setFocusSelector] = useState<string | null>(null);
+  const [focusNonce, setFocusNonce] = useState(0);
 
   const runAudit = async (payload: {
     mode: InputMode;
@@ -44,6 +100,8 @@ export default function HomePage() {
     html?: string;
   }) => {
     setError(null);
+    setLiveSteps([]);
+    setFocusSelector(null);
     setLoading(true);
     try {
       const res = await fetch("/api/audit", {
@@ -51,11 +109,52 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as AuditResponse & { error?: string };
+
+      const contentType = res.headers.get("content-type") ?? "";
       if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
         setError(data.error ?? `Audit request failed (HTTP ${res.status}).`);
         return;
       }
+
+      if (contentType.includes("application/x-ndjson") && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let finalResult: AuditResponse | null = null;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const event = JSON.parse(trimmed) as
+              | { type: "step"; step: AgentStep }
+              | { type: "result"; data: AuditResponse }
+              | { type: "error"; error: string };
+            if (event.type === "step") {
+              setLiveSteps((prev) => [...prev, event.step]);
+            } else if (event.type === "result") {
+              finalResult = event.data;
+            } else if (event.type === "error") {
+              setError(event.error);
+              return;
+            }
+          }
+        }
+        if (finalResult) {
+          setResult(finalResult);
+          setActiveTab("preview");
+        } else {
+          setError("Audit stream ended without a final result.");
+        }
+        return;
+      }
+
+      const data = (await res.json()) as AuditResponse;
       setResult(data);
       setActiveTab("preview");
     } catch {
@@ -63,6 +162,12 @@ export default function HomePage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSelectIssue = (selector: string) => {
+    setFocusSelector(selector);
+    setFocusNonce((n) => n + 1);
+    setActiveTab("preview");
   };
 
   const handleSampleClick = (sampleId: SamplePage["id"]) => {
@@ -107,7 +212,7 @@ export default function HomePage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight text-slate-50">FairUX</h1>
-              <span className="rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-400">
+              <span className="rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-xs font-medium text-slate-300">
                 STUDIO
               </span>
             </div>
@@ -126,7 +231,11 @@ export default function HomePage() {
       {/* Input Control Bar */}
       <section className="rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 shadow-xl shadow-slate-950/50 backdrop-blur-sm sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1">
+          <div
+            role="tablist"
+            aria-label="Audit input mode"
+            className="inline-flex flex-wrap rounded-xl border border-slate-800 bg-slate-950 p-1"
+          >
             {[
               { id: "sample" as const, label: "Sample Demos", icon: Sparkles },
               { id: "url" as const, label: "Live URL", icon: Globe },
@@ -136,15 +245,18 @@ export default function HomePage() {
               return (
                 <button
                   key={id}
+                  id={`mode-tab-${id}`}
+                  role="tab"
+                  aria-selected={active}
                   type="button"
                   onClick={() => {
                     setMode(id);
                     setError(null);
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-all ${
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                     active
-                      ? "bg-slate-800 text-slate-100 shadow-sm ring-1 ring-slate-700"
-                      : "text-slate-400 hover:text-slate-200"
+                      ? "bg-slate-800 text-slate-50 shadow-sm ring-1 ring-slate-700"
+                      : "text-slate-300 hover:text-slate-100"
                   }`}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -172,7 +284,7 @@ export default function HomePage() {
                   type="button"
                   disabled={loading}
                   onClick={() => handleSampleClick(sample.id)}
-                  className={`group flex flex-col items-start rounded-xl border p-3.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`group flex min-w-0 flex-col items-start rounded-xl border p-3.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 ${
                     isSelected
                       ? "border-indigo-500/50 bg-indigo-500/10 ring-1 ring-indigo-500/20"
                       : "border-slate-800 bg-slate-950/70 hover:border-slate-700 hover:bg-slate-900"
@@ -183,12 +295,12 @@ export default function HomePage() {
                       {sample.label}
                     </span>
                     {loading && isSelected ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-indigo-400" />
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-indigo-400" />
                     ) : (
-                      <Play className="h-3.5 w-3.5 shrink-0 text-slate-500 transition-colors group-hover:text-emerald-400" />
+                      <Play className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-colors group-hover:text-emerald-400" />
                     )}
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-400">
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-300">
                     {sample.description}
                   </p>
                 </button>
@@ -279,8 +391,12 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main className="mt-6 flex-1 space-y-6">
-        {loading && !result && (
-          <AgentTrace steps={[]} loading={true} selfCorrected={false} />
+        {loading && (
+          <AgentTrace
+            steps={liveSteps}
+            loading={true}
+            selfCorrected={liveSteps.some((s) => s.agent === "Patch Retry" || s.agent === "Verifier Self-Correction")}
+          />
         )}
 
         {!loading && !result && (
@@ -298,37 +414,43 @@ export default function HomePage() {
           </div>
         )}
 
-        {result && (
+        {result && !loading && (
           <>
             {/* KPI Strip */}
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span>Trust Score</span>
-                  <TrendingUp className="h-4 w-4 text-emerald-400" />
-                </div>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-2xl font-bold text-slate-300">
-                    {result.beforeScore}
-                  </span>
-                  <ArrowRight className="h-4 w-4 text-slate-600" />
-                  <span className="text-2xl font-bold text-slate-50">
-                    {result.afterScore}
-                  </span>
-                  <span
-                    className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                      scoreDelta > 0
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                        : "border-slate-700 bg-slate-800 text-slate-300"
-                    }`}
-                  >
-                    {scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta}
-                  </span>
+              <div className="flex items-center gap-3.5 rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
+                <TrustScoreRing before={result.beforeScore} after={result.afterScore} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between text-xs text-slate-300">
+                    <span>Trust Score</span>
+                    <TrendingUp className="h-4 w-4 text-emerald-400" />
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
+                    <span className="text-lg font-bold text-slate-300">
+                      {result.beforeScore}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="text-lg font-bold text-slate-50">
+                      {result.afterScore}
+                    </span>
+                    <span
+                      className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                        scoreDelta > 0
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                          : "border-slate-700 bg-slate-800 text-slate-200"
+                      }`}
+                    >
+                      {scoreDelta >= 0 ? `+${scoreDelta}` : scoreDelta}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-300">
+                    {result.beforeIssues.length} issues → {result.afterIssues.length}
+                  </p>
                 </div>
               </div>
 
               <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+                <div className="flex items-center justify-between text-xs text-slate-300">
                   <span>Violations Fixed</span>
                   <ShieldCheck className="h-4 w-4 text-indigo-400" />
                 </div>
@@ -336,18 +458,18 @@ export default function HomePage() {
                   <span className="text-2xl font-bold text-rose-300">
                     {result.beforeIssues.length}
                   </span>
-                  <ArrowRight className="h-4 w-4 text-slate-600" />
+                  <ArrowRight className="h-4 w-4 text-slate-400" />
                   <span className="text-2xl font-bold text-emerald-300">
                     {result.afterIssues.length}
                   </span>
-                  <span className="ml-auto rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-xs font-medium text-indigo-300">
+                  <span className="ml-auto rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2 py-0.5 text-xs font-medium text-indigo-200">
                     {fixedCount} fixed
                   </span>
                 </div>
               </div>
 
               <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+                <div className="flex items-center justify-between text-xs text-slate-300">
                   <span>Self-Correction Status</span>
                   <RefreshCw
                     className={`h-4 w-4 ${
@@ -367,17 +489,17 @@ export default function HomePage() {
               </div>
 
               <div className="rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+                <div className="flex items-center justify-between text-xs text-slate-300">
                   <span>Total Agent Latency</span>
                   <Timer className="h-4 w-4 text-sky-400" />
                 </div>
-                <div className="mt-2 flex items-baseline gap-1.5">
+                <div className="mt-2 flex flex-wrap items-baseline gap-1.5">
                   <span className="font-mono text-2xl font-bold text-slate-50">
                     {totalLatencyMs >= 1000
                       ? `${(totalLatencyMs / 1000).toFixed(2)}s`
                       : `${totalLatencyMs}ms`}
                   </span>
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-slate-300">
                     across {result.steps.length} steps
                   </span>
                 </div>
@@ -387,13 +509,17 @@ export default function HomePage() {
             {/* Agent Stepper */}
             <AgentTrace
               steps={result.steps}
-              loading={loading}
+              loading={false}
               selfCorrected={result.selfCorrected}
             />
 
             {/* Workspace Tabs */}
             <section className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+              <div
+                role="tablist"
+                aria-label="Audit results views"
+                className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3"
+              >
                 {[
                   {
                     id: "preview" as const,
@@ -415,12 +541,16 @@ export default function HomePage() {
                   return (
                     <button
                       key={id}
+                      id={`workspace-tab-${id}`}
+                      role="tab"
+                      aria-selected={active}
+                      aria-controls={`workspace-panel-${id}`}
                       type="button"
                       onClick={() => setActiveTab(id)}
-                      className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
+                      className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                         active
                           ? "bg-indigo-500/20 text-indigo-100 ring-1 ring-indigo-500/40"
-                          : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                          : "text-slate-300 hover:bg-slate-900 hover:text-slate-100"
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -430,28 +560,37 @@ export default function HomePage() {
                 })}
               </div>
 
-              {activeTab === "preview" && (
-                <PreviewCompare
-                  beforeHtml={result.beforeHtml}
-                  afterHtml={result.afterHtml}
-                  beforeIssues={result.beforeIssues}
-                  afterIssues={result.afterIssues}
-                />
-              )}
+              <div
+                id={`workspace-panel-${activeTab}`}
+                role="tabpanel"
+                aria-labelledby={`workspace-tab-${activeTab}`}
+              >
+                {activeTab === "preview" && (
+                  <PreviewCompare
+                    beforeHtml={result.beforeHtml}
+                    afterHtml={result.afterHtml}
+                    beforeIssues={result.beforeIssues}
+                    afterIssues={result.afterIssues}
+                    focusSelector={focusSelector}
+                    focusNonce={focusNonce}
+                  />
+                )}
 
-              {activeTab === "issues" && (
-                <IssueCards
-                  beforeIssues={result.beforeIssues}
-                  afterIssues={result.afterIssues}
-                />
-              )}
+                {activeTab === "issues" && (
+                  <IssueCards
+                    beforeIssues={result.beforeIssues}
+                    afterIssues={result.afterIssues}
+                    onSelectIssue={handleSelectIssue}
+                  />
+                )}
 
-              {activeTab === "diff" && (
-                <CodeDiffView
-                  beforeHtml={result.beforeHtml}
-                  afterHtml={result.afterHtml}
-                />
-              )}
+                {activeTab === "diff" && (
+                  <CodeDiffView
+                    beforeHtml={result.beforeHtml}
+                    afterHtml={result.afterHtml}
+                  />
+                )}
+              </div>
             </section>
           </>
         )}

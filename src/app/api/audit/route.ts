@@ -145,11 +145,31 @@ export async function POST(req: Request): Promise<Response> {
     sourceLabel = "Pasted HTML";
   }
 
-  try {
-    const result = await runClosedLoopAudit(sourceHtml, sourceLabel);
-    return Response.json(result, { status: 200 });
-  } catch (err) {
-    console.error("Audit route error:", err);
-    return errorResponse("Audit pipeline failed unexpectedly. Please try again.", 500);
-  }
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (payload: unknown) => {
+        controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
+      };
+      try {
+        const result = await runClosedLoopAudit(sourceHtml, sourceLabel, (step) => {
+          send({ type: "step", step });
+        });
+        send({ type: "result", data: result });
+      } catch (err) {
+        console.error("Audit route error:", err);
+        send({ type: "error", error: "Audit pipeline failed unexpectedly. Please try again." });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+    },
+  });
 }

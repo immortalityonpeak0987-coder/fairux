@@ -14,6 +14,7 @@ import type { Issue } from "../lib/types";
 interface IssueCardsProps {
   beforeIssues: Issue[];
   afterIssues: Issue[];
+  onSelectIssue?: (selector: string) => void;
 }
 
 type FilterId = "all" | "dark-pattern" | "accessibility" | "critical";
@@ -24,7 +25,7 @@ function isStillOpen(issue: Issue, afterIssues: Issue[]): boolean {
   );
 }
 
-export function IssueCards({ beforeIssues, afterIssues }: IssueCardsProps) {
+export function IssueCards({ beforeIssues, afterIssues, onSelectIssue }: IssueCardsProps) {
   const [filter, setFilter] = useState<FilterId>("all");
 
   const counts = useMemo(
@@ -81,16 +82,16 @@ export function IssueCards({ beforeIssues, afterIssues }: IssueCardsProps) {
               key={id}
               type="button"
               onClick={() => setFilter(id)}
-              className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                 active
-                  ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
-                  : "border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                  ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-100"
+                  : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-slate-100"
               }`}
             >
               <span>{label}</span>
               <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                  active ? "bg-indigo-500/30 text-indigo-100" : "bg-slate-800 text-slate-400"
+                className={`rounded-full px-1.5 py-0.5 text-xs font-semibold ${
+                  active ? "bg-indigo-500/30 text-indigo-100" : "bg-slate-800 text-slate-300"
                 }`}
               >
                 {counts[id]}
@@ -114,7 +115,18 @@ export function IssueCards({ beforeIssues, afterIssues }: IssueCardsProps) {
             return (
               <article
                 key={issue.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4 transition-colors hover:border-slate-700"
+                role={onSelectIssue ? "button" : undefined}
+                tabIndex={onSelectIssue ? 0 : undefined}
+                onClick={() => onSelectIssue?.(issue.selector)}
+                onKeyDown={(e) => {
+                  if (onSelectIssue && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    onSelectIssue(issue.selector);
+                  }
+                }}
+                className={`flex min-w-0 flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-900/60 p-4 text-left transition-colors hover:border-indigo-500/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                  onSelectIssue ? "cursor-pointer" : ""
+                }`}
               >
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -181,7 +193,7 @@ export function IssueCards({ beforeIssues, afterIssues }: IssueCardsProps) {
                     <p className="mt-0.5 text-[11px] text-slate-400">Rule: {issue.rule}</p>
                   )}
 
-                  <code className="mt-2 inline-block max-w-full truncate rounded-md border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] text-indigo-300">
+                  <code className="mt-2 inline-block max-w-full truncate rounded-md border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-xs text-indigo-300">
                     {issue.selector}
                   </code>
 
