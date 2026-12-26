@@ -89,7 +89,7 @@ ${truncatedHtml}`,
         mime_type: "application/json",
         schema: ISSUE_LIST_SCHEMA,
       },
-    }, { timeout: 30_000, maxRetries: 1 });
+    }, { timeout: 30_000, maxRetries: 0 });
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {

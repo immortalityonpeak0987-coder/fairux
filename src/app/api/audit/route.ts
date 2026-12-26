@@ -18,7 +18,7 @@ function errorResponse(message: string, status = 400): Response {
   return Response.json({ error: message }, { status });
 }
 
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const blocked = new BlockList();
 for (const [ip, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16]] as const) {
@@ -141,6 +141,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!rawHtml) {
       return errorResponse("Please provide a non-empty HTML string.", 400);
     }
+    if (!/<[a-z][\s\S]*>/i.test(rawHtml)) return errorResponse("This doesn't look like HTML.");
     sourceHtml = rawHtml;
     sourceLabel = "Pasted HTML";
   }

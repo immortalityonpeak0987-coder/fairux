@@ -1,5 +1,7 @@
 # FairUX — Autonomous Dark-Pattern & Accessibility Audit-and-Fix Agent
 
+Live demo: https://fairux-pi.vercel.app
+
 > **AI Agent Hackathon 2026 (Cosmicraft Labs)** · Open Innovation Track · Closed-Loop Autonomous Web Agent
 
 ## 1. What FairUX Is & Why It Exists
@@ -93,5 +95,5 @@ Open `http://localhost:3000` and click any of the 3 sample demos (**Shady E-Comm
 ## 6. Deployment & Engineering Notes (For Collaborators & AI Assistants)
 - **Live URL Limits & SSRF Protection:** Plain server `fetch()` enforces a **300 KB** page size cap (`413`), **10s** timeout, `<base href>` injection, and blocks private/loopback/metadata IPs (`127.0.0.0/8`, `169.254.0.0/16`, RFC1918, IPv4-mapped IPv6, IPv6 loopback/link-local) across up to 4 redirect hops. Client-side SPAs returning an empty shell are rejected with HTTP `422` so users can paste rendered HTML directly.
 - **Honest Fallback & Safety Guards:** Each step reports its true `engine` (`gemini` or `rules`). Non-HTML, truncated, or control-dropping LLM patches are rejected and retried once with the rejection reason before deterministic fallback. Prices/totals are never silently altered (hardcoded totals are flagged `"needs developer fix"`), and LLM-only findings are tagged `"needs human review"`.
-- **Deploy Target:** Vercel (add `GEMINI_API_KEY`, and optionally `GEMINI_MODEL`, in Vercel Project Environment Variables). `maxDuration = 120` is set on `/api/audit`.
+- **Deploy Target:** Vercel (add `GEMINI_API_KEY`, and optionally `GEMINI_MODEL`, in Vercel Project Environment Variables). `maxDuration = 300` is set on `/api/audit`.
 - **Hackathon Judging Targets:** Idea & Feasibility (40%), UI/UX Design (25% + Best UI/UX Award), Deployment (15%), 3-Min Demo Video (10%), Opening Quiz (10%).

@@ -277,7 +277,7 @@ ${JSON.stringify(issues, null, 2)}
 
 Original HTML:
 ${html}`,
-    }, { timeout: 45_000, maxRetries: 1 });
+    }, { timeout: 45_000, maxRetries: 0 });
 
     const cleaned = stripCodeFences(interaction.output_text ?? "");
     const reason = getPatchRejectionReason(html, cleaned, interaction.status);
