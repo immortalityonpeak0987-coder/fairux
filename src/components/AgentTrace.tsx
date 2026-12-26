@@ -159,10 +159,10 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
               {idx < CORE_AGENTS.length - 1 && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 -right-5 hidden h-0.5 w-5 -translate-y-1/2 items-center lg:flex"
+                  className="pointer-events-none absolute top-1/2 -right-5 hidden h-1 w-5 -translate-y-1/2 items-center lg:flex"
                 >
-                  <span className="connector-beam h-0.5 w-full rounded-full bg-gradient-to-r from-emerald-500/35 via-indigo-500/45 to-cyan-500/35" />
-                  <ChevronRight className="absolute -right-1 h-3.5 w-3.5 text-emerald-400/75" />
+                  <span className="connector-beam h-[3px] w-full rounded-full bg-gradient-to-r from-emerald-500/50 via-indigo-400/65 to-cyan-400/50 shadow-[0_0_10px_rgba(52,211,153,0.45)]" />
+                  <ChevronRight className="absolute -right-1 h-4 w-4 text-emerald-300" />
                 </div>
               )}
             </div>

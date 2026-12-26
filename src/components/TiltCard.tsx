@@ -8,7 +8,7 @@ interface TiltCardProps {
   maxTilt?: number;
 }
 
-export function TiltCard({ children, className = "", maxTilt = 6 }: TiltCardProps) {
+export function TiltCard({ children, className = "", maxTilt = 8 }: TiltCardProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [style, setStyle] = useState<{
@@ -75,7 +75,7 @@ export function TiltCard({ children, className = "", maxTilt = 6 }: TiltCardProp
           aria-hidden="true"
           style={{
             opacity: style.active ? 1 : 0,
-            background: `radial-gradient(280px circle at ${style.glareX}% ${style.glareY}%, rgba(129, 140, 248, 0.16), rgba(16, 185, 129, 0.08) 40%, transparent 72%)`,
+            background: `radial-gradient(280px circle at ${style.glareX}% ${style.glareY}%, rgba(129, 140, 248, 0.28), rgba(16, 185, 129, 0.16) 42%, transparent 72%)`,
             transition: "opacity 240ms ease",
           }}
           className="pointer-events-none absolute inset-0 rounded-[inherit]"
