@@ -19,28 +19,30 @@ Small e-commerce stores, SaaS sites, and college portals routinely ship **decept
 +----------------------+----------------------------------+
                        v
 +---------------------------------------------------------+
-| 2. POLICY AUDITOR AGENT (Gemini 2.5 Flash — JSON)       |
-|    Maps findings to CCPA Dark Pattern & WCAG 2.1 rules  |
+| 2. POLICY AUDITOR AGENT (`gemini-4-hydrogen` — JSON)    |
+|    Refines citations (CCPA / WCAG), flags subtle traps  |
+|    Strips script/style/svg; up to 30,000 chars          |
 +----------------------+----------------------------------+
                        v
 +---------------------------------------------------------+
-| 3. PATCH AGENT (Gemini 2.5 Flash + Deterministic Guard) |
-|    Generates clean patched HTML/CSS fixing all issues   |
+| 3. PATCH AGENT (`gemini-4-hydrogen` + Safety Guard)     |
+|    Validates HTML completeness & controls; retries once |
+|    with rejection reason, then deterministic fallback   |
 +----------------------+----------------------------------+
                        v
 +---------------------------------------------------------+
 | 4. VERIFIER AGENT (Closed-Loop Re-Inspection)           |
 |    Re-runs Inspector on patched HTML (Before -> After)  |
-|    If violations > 0 -> Triggers 1 Self-Correction Pass |
+|    LLM-only & dev-fix issues stay honestly open         |
 +----------------------+----------------------------------+
                        v
-[Output: Live Agent Trace + Visual Before/After + Code Diff]
+[Output: Live NDJSON Trace + Visual Compare + Code Diff]
 ```
 
 ## 3. Tech Stack & Codebase Map
 - **Framework:** Next.js App Router (TypeScript, Tailwind CSS) — single full-stack repo for 1-click Vercel deployment
 - **Deterministic DOM Engine:** `cheerio`
-- **LLM Reasoning & Patching:** `@google/genai` (`gemini-2.5-flash`)
+- **LLM Reasoning & Patching:** `@google/genai` (`process.env.GEMINI_MODEL ?? "gemini-4-hydrogen"`, `thinking_level: "low"`, Interactions API)
 - **Diff Engine & Icons:** `diff`, `lucide-react`
 
 ### Project Structure
@@ -65,12 +67,12 @@ src/
 ```
 
 ## 4. Core Data Contract (`AuditResponse`)
-`POST /api/audit` accepts `{ mode: "sample" | "url" | "html", sampleId?, url?, html? }` and returns:
+`POST /api/audit` accepts `{ mode: "sample" | "url" | "html", sampleId?, url?, html? }` and streams **NDJSON** (`application/x-ndjson`) events (`{ type: "step" }`, `{ type: "result" }`, `{ type: "error" }`). Final `AuditResponse`:
 - `beforeHtml` / `afterHtml`: Original and verified patched HTML
-- `beforeIssues` / `afterIssues`: Structured `Issue[]` with exact CSS selectors, category (`dark-pattern` | `accessibility`), CCPA/WCAG rule, severity, and fix hints
+- `beforeIssues` / `afterIssues`: Structured `Issue[]` with exact tag+nth CSS selectors, `citation`, optional `reviewTag` (`"needs human review"` | `"needs developer fix"`), category (`dark-pattern` | `accessibility`), rule, severity, and fix hints
 - `beforeScore` / `afterScore`: Deterministic Trust Score (`10-100`)
-- `steps`: Real execution trace (`AgentStep[]`) with per-agent `durationMs`
-- `selfCorrected`: Boolean indicating whether the Verifier triggered a retry pass
+- `steps`: Real streamed trace (`AgentStep[]`) with per-agent `durationMs` and `engine` (`"gemini" | "rules"`)
+- `selfCorrected`: Boolean indicating whether a rejection retry or verifier self-correction ran
 
 ## 5. Local Setup & Running
 ```bash
@@ -79,6 +81,8 @@ npm install
 Create `.env.local` in the project root:
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
+# Optional override (defaults to gemini-4-hydrogen)
+# GEMINI_MODEL=gemini-4-hydrogen
 ```
 Run the development server:
 ```bash
@@ -87,7 +91,7 @@ npm run dev
 Open `http://localhost:3000` and click any of the 3 sample demos (**Shady E-Commerce Checkout**, **Broken College Portal**, **SaaS Pricing Trap**), paste raw HTML, or enter an SSR URL.
 
 ## 6. Deployment & Engineering Notes (For Collaborators & AI Assistants)
-- **Live URL SPA Limitation:** Client-side SPAs (React/Vite) return an empty `#root` shell on plain server `fetch()`. FairUX detects SPA shells and guides users to use **Paste HTML** (`Inspect -> Copy outerHTML`) or SSR URLs.
-- **Zero-Failure Demo Guarantee:** `patcher.ts` pairs Gemini semantic patching with a deterministic Cheerio fallback so live judging demos always demonstrate `Before -> After` remediation cleanly.
-- **Deploy Target:** Vercel (add `GEMINI_API_KEY` in Vercel Project Environment Variables).
+- **Live URL Limits & SSRF Protection:** Plain server `fetch()` enforces a **300 KB** page size cap (`413`), **10s** timeout, `<base href>` injection, and blocks private/loopback/metadata IPs (`127.0.0.0/8`, `169.254.0.0/16`, RFC1918, IPv4-mapped IPv6, IPv6 loopback/link-local) across up to 4 redirect hops. Client-side SPAs returning an empty shell are rejected with HTTP `422` so users can paste rendered HTML directly.
+- **Honest Fallback & Safety Guards:** Each step reports its true `engine` (`gemini` or `rules`). Non-HTML, truncated, or control-dropping LLM patches are rejected and retried once with the rejection reason before deterministic fallback. Prices/totals are never silently altered (hardcoded totals are flagged `"needs developer fix"`), and LLM-only findings are tagged `"needs human review"`.
+- **Deploy Target:** Vercel (add `GEMINI_API_KEY`, and optionally `GEMINI_MODEL`, in Vercel Project Environment Variables). `maxDuration = 120` is set on `/api/audit`.
 - **Hackathon Judging Targets:** Idea & Feasibility (40%), UI/UX Design (25% + Best UI/UX Award), Deployment (15%), 3-Min Demo Video (10%), Opening Quiz (10%).
