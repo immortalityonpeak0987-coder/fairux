@@ -150,19 +150,36 @@ export function IssueCards({ beforeIssues, afterIssues }: IssueCardsProps) {
                       </span>
                     </div>
 
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                        open
-                          ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                      }`}
-                    >
-                      <CheckCircle2 className="h-3 w-3" />
-                      {open ? "Still Open" : "Resolved"}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(issue.reviewTag === "needs human review" || issue.id.startsWith("audit-extra-")) && (
+                        <span className="inline-flex items-center rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-300">
+                          needs human review
+                        </span>
+                      )}
+                      {issue.reviewTag === "needs developer fix" && (
+                        <span className="inline-flex items-center rounded-full border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-300">
+                          needs developer fix
+                        </span>
+                      )}
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                          open
+                            ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3" />
+                        {open ? "Still Open" : "Resolved"}
+                      </span>
+                    </div>
                   </div>
 
-                  <h3 className="mt-3 text-sm font-semibold text-slate-100">{issue.rule}</h3>
+                  <h3 className="mt-3 text-sm font-semibold text-slate-100">
+                    {issue.citation ?? issue.rule}
+                  </h3>
+                  {issue.citation && issue.citation !== issue.rule && (
+                    <p className="mt-0.5 text-[11px] text-slate-400">Rule: {issue.rule}</p>
+                  )}
 
                   <code className="mt-2 inline-block max-w-full truncate rounded-md border border-slate-800 bg-slate-950 px-2 py-1 font-mono text-[11px] text-indigo-300">
                     {issue.selector}

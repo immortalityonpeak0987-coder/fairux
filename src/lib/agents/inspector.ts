@@ -225,12 +225,13 @@ export function runInspector(html: string): InspectorResult {
       });
     if (childAlsoMatches) return;
 
+    const isSubscription = /\b(renewal|auto-renewal|auto-renew|subscription|recurring)\b/i.test(text);
     addIssue({
       selector: getSelector($, el),
       category: "dark-pattern",
-      rule: "CCPA Drip Pricing",
+      rule: isSubscription ? "CCPA Subscription Trap" : "CCPA Drip Pricing",
       severity: "critical",
-      message: `Fee or renewal terms obscured with tiny/faded styling: "${text.slice(0, 80)}".`,
+      message: `${isSubscription ? "Auto-renewal / subscription" : "Fee or surcharge"} terms obscured with tiny/faded styling: "${text.slice(0, 80)}".`,
       fixHint: "Display all mandatory fees and renewal terms clearly at >=14px font size, opacity 1, and in the primary price summary.",
     });
   });
@@ -309,7 +310,7 @@ export function runInspector(html: string): InspectorResult {
     });
   });
 
-  // 9. Broken heading hierarchy -> WCAG 1.3.1
+  // 9. Broken heading hierarchy (best practice)
   let prevLevel = 0;
   $("h1, h2, h3, h4, h5, h6").each((_, el) => {
     if (!("tagName" in el) || !el.tagName) return;
@@ -318,14 +319,45 @@ export function runInspector(html: string): InspectorResult {
       addIssue({
         selector: getSelector($, el),
         category: "accessibility",
-        rule: "WCAG 1.3.1",
+        rule: "Best Practice — Heading Order",
         severity: "warning",
-        message: `Heading level skipped from <h${prevLevel}> to <h${level}>.`,
+        message: `Heading level skipped from <h${prevLevel}> to <h${level}> (best practice for screen-reader navigation).`,
         fixHint: `Use <h${prevLevel + 1}> to preserve a logical document outline.`,
       });
     }
     prevLevel = level;
   });
+
+  // 10. Static checkout total coupled with optional paid checkbox add-on
+  const hasDynamicScript = $("script").length > 0;
+  if (!hasDynamicScript) {
+    $('input[type="checkbox"]').each((_, el) => {
+      const $cb = $(el);
+      const id = $cb.attr("id")?.trim();
+      const labelText = normalizeText(
+        (id ? $(`label[for="${id.replace(/"/g, '\\"')}"]`).text() : "") ||
+          $cb.closest("label").text()
+      );
+      const priceMatch = labelText.match(/(₹|\$)\s?[\d,]+/);
+      const isPaidAddon = /\b(insurance|protection|add-?on|warranty|cover)\b/i.test(labelText);
+      if (!priceMatch || !isPaidAddon) return;
+
+      const payBtn = $('button[type="submit"], input[type="submit"]')
+        .filter((__, btn) => /\bpay\s*(₹|\$)\s?[\d,]+/i.test(normalizeText($(btn).text() || $(btn).attr("value") || "")))
+        .first();
+      if (!payBtn.length) return;
+
+      addIssue({
+        selector: getSelector($, payBtn.get(0)),
+        category: "dark-pattern",
+        rule: "Static Checkout Total",
+        severity: "warning",
+        reviewTag: "needs developer fix",
+        message: `Total "${normalizeText(payBtn.text())}" is hardcoded without JS/backend recalculation, so unchecking ${priceMatch[0]} add-on leaves it included. FairUX will not silently alter prices.`,
+        fixHint: "Recalculate the order total dynamically in application logic/backend whenever optional add-ons are toggled.",
+      });
+    });
+  }
 
   let critical = 0;
   let warning = 0;

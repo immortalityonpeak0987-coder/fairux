@@ -145,6 +145,11 @@ export async function POST(req: Request): Promise<Response> {
     sourceLabel = "Pasted HTML";
   }
 
-  const result = await runClosedLoopAudit(sourceHtml, sourceLabel);
-  return Response.json(result, { status: 200 });
+  try {
+    const result = await runClosedLoopAudit(sourceHtml, sourceLabel);
+    return Response.json(result, { status: 200 });
+  } catch (err) {
+    console.error("Audit route error:", err);
+    return errorResponse("Audit pipeline failed unexpectedly. Please try again.", 500);
+  }
 }

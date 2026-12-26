@@ -1,8 +1,15 @@
 import { GoogleGenAI } from "@google/genai";
+import * as cheerio from "cheerio";
 import type { Issue } from "../types";
 
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-4-hydrogen";
-const MAX_HTML_CHARS = 8000;
+const MAX_HTML_CHARS = 30_000;
+
+function stripNoiseForAudit(html: string): string {
+  const $ = cheerio.load(html);
+  $("script, style, svg").remove();
+  return $.html().replace(/\s{2,}/g, " ").trim().slice(0, MAX_HTML_CHARS);
+}
 
 const ISSUE_LIST_SCHEMA = {
   type: "array",
@@ -43,7 +50,7 @@ function isValidIssue(item: unknown): item is Issue {
 export async function runAuditor(
   html: string,
   rawIssues: Issue[]
-): Promise<{ issues: Issue[]; durationMs: number }> {
+): Promise<{ issues: Issue[]; durationMs: number; engine: "gemini" | "rules" }> {
   const startedAt = performance.now();
   const apiKey = process.env.GEMINI_API_KEY;
 
@@ -51,12 +58,13 @@ export async function runAuditor(
     return {
       issues: rawIssues,
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      engine: "rules",
     };
   }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const truncatedHtml = html.slice(0, MAX_HTML_CHARS);
+    const truncatedHtml = stripNoiseForAudit(html);
 
     const interaction = await ai.interactions.create({
       model: MODEL,
@@ -103,17 +111,22 @@ ${truncatedHtml}`,
       const l = byId.get(r.id);
       return l ? { ...r, citation: l.rule, message: l.message, fixHint: l.fixHint } : r;
     });
-    const extras = valid.filter((v) => v.id.startsWith("audit-extra-")).slice(0, 2);
+    const extras = valid
+      .filter((v) => v.id.startsWith("audit-extra-"))
+      .slice(0, 2)
+      .map((v) => ({ ...v, reviewTag: "needs human review" as const }));
 
     return {
       issues: [...refined, ...extras],
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      engine: "gemini",
     };
   } catch (err) {
     console.error("Auditor Gemini error:", err);
     return {
       issues: rawIssues,
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      engine: "rules",
     };
   }
 }

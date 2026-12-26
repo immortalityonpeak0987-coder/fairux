@@ -7,6 +7,7 @@ export interface Issue {
   message: string;
   fixHint: string;
   citation?: string;
+  reviewTag?: "needs human review" | "needs developer fix";
 }
 
 export interface AgentStep {
@@ -14,6 +15,7 @@ export interface AgentStep {
   status: "done" | "fixed" | "warn";
   durationMs: number;
   summary: string;
+  engine?: "gemini" | "rules";
 }
 
 export interface AuditResponse {

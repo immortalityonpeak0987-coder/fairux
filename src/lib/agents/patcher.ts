@@ -196,26 +196,37 @@ export function applyDeterministicFixes(html: string): string {
   return $.html();
 }
 
-function isSafePatch(original: string, output: string): boolean {
+function getPatchRejectionReason(original: string, output: string, status?: string): string | null {
+  if (status !== "completed") return `incomplete interaction status (${status ?? "unknown"})`;
   const trimmed = output.trim();
-  if (!trimmed || !/<[a-z][\s\S]*>/i.test(trimmed)) return false;
-  if (/<body\b/i.test(original) && !/<\/body>/i.test(trimmed)) return false;
+  if (!trimmed || !/<[a-z][\s\S]*>/i.test(trimmed)) return "non-HTML or empty response";
+  if (/<body\b/i.test(original) && !/<\/body>/i.test(trimmed)) return "missing closing </body> tag";
+  if (/<\/html>/i.test(original) && !/<\/html>\s*$/i.test(trimmed)) return "truncated HTML (missing </html>)";
   const a = cheerio.load(original);
   const b = cheerio.load(trimmed);
   const controls = "input,select,textarea,button,a";
+  if (b(controls).length < a(controls).length) {
+    return `removed interactive controls (${b(controls).length} < ${a(controls).length})`;
+  }
   const len = ($: cheerio.CheerioAPI) => normalizeText($("body").text()).length;
-  return (
-    (!/<\/html>/i.test(original) || /<\/html>\s*$/i.test(trimmed)) &&
-    b(controls).length >= a(controls).length &&
-    len(b) >= len(a) * 0.6
-  );
+  if (len(b) < len(a) * 0.6) {
+    return `dropped too much body text (${len(b)}/${len(a)} chars)`;
+  }
+  return null;
 }
 
 export async function runPatcher(
   html: string,
   issues: Issue[],
-  isRetry = false
-): Promise<{ patchedHtml: string; durationMs: number }> {
+  isRetry = false,
+  rejectionReason?: string,
+  fallbackOnReject = true
+): Promise<{
+  patchedHtml: string;
+  durationMs: number;
+  engine: "gemini" | "rules";
+  rejectedReason?: string;
+}> {
   const startedAt = performance.now();
   const apiKey = process.env.GEMINI_API_KEY;
 
@@ -223,6 +234,7 @@ export async function runPatcher(
     return {
       patchedHtml: html,
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      engine: "rules",
     };
   }
 
@@ -230,14 +242,17 @@ export async function runPatcher(
     return {
       patchedHtml: applyDeterministicFixes(html),
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      engine: "rules",
     };
   }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const retryNote = isRetry
-      ? "\nCRITICAL RETRY: The issues below persisted after the previous patch pass. Fix every single one strictly without introducing new issues or removing legitimate content.\n"
-      : "";
+    const retryNote = rejectionReason
+      ? `\nPREVIOUS PATCH REJECTED: ${rejectionReason}. Return a COMPLETE valid HTML document that keeps all controls and body text while fixing the issues below.\n`
+      : isRetry
+        ? "\nCRITICAL RETRY: The issues below persisted after the previous patch pass. Fix every single one strictly without introducing new issues or removing legitimate content.\n"
+        : "";
 
     const interaction = await ai.interactions.create({
       model: MODEL,
@@ -245,11 +260,11 @@ export async function runPatcher(
       generation_config: { thinking_level: "low" },
       system_instruction:
         "You are an automated HTML remediation agent. Return ONLY the complete, valid patched HTML document. Do NOT include markdown code fences, backticks, or any commentary.",
-      input: `${retryNote}Patch the HTML document below to fix EVERY listed issue while preserving layout, visual polish, and legitimate functionality.
+      input: `${retryNote}Patch the HTML document below to fix EVERY listed issue while preserving layout, visual polish, and legitimate functionality. Do NOT silently change prices or totals.
 
 Mandatory fixes:
 - Remove the \`checked\` attribute from pre-checked non-essential checkboxes.
-- Remove fake urgency countdowns, timers, and manipulative scarcity phrases (e.g. "Hurry", "Only X left", "MM:SS").
+- Remove fake urgency countdowns, timers, and manipulative scarcity phrases (e.g. "Hurry", "Only 2 left", "ends in 01:49"). Preserve normal text like opening hours.
 - Replace confirmshaming button/link text with neutral opt-out copy (e.g. "No thanks, continue").
 - Make hidden/tiny fee, surcharge, or auto-renewal text clearly visible (font-size: 14px, color: #0f172a, opacity: 1, font-weight: 600).
 - Add descriptive \`alt\` attributes to every \`<img>\` missing one.
@@ -265,20 +280,37 @@ ${html}`,
     }, { timeout: 45_000, maxRetries: 1 });
 
     const cleaned = stripCodeFences(interaction.output_text ?? "");
-    if (interaction.status !== "completed" || !isSafePatch(html, cleaned)) {
-      throw new Error(`Patch rejected (status: ${interaction.status})`);
+    const reason = getPatchRejectionReason(html, cleaned, interaction.status);
+    if (reason) {
+      if (!fallbackOnReject) {
+        return {
+          patchedHtml: html,
+          durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+          engine: "gemini",
+          rejectedReason: reason,
+        };
+      }
+      console.error("Patcher rejected output, using deterministic fallback:", reason);
+      return {
+        patchedHtml: applyDeterministicFixes(html),
+        durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+        engine: "rules",
+        rejectedReason: reason,
+      };
     }
-    const patchedHtml = isRetry ? applyDeterministicFixes(cleaned) : cleaned;
 
+    const patchedHtml = isRetry ? applyDeterministicFixes(cleaned) : cleaned;
     return {
       patchedHtml,
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      engine: "gemini",
     };
   } catch (err) {
     console.error("Patcher Gemini error:", err);
     return {
       patchedHtml: applyDeterministicFixes(html),
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+      engine: "rules",
     };
   }
 }

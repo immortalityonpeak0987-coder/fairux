@@ -18,6 +18,7 @@ export async function runClosedLoopAudit(
     agent: "Inspector Agent",
     status: beforeIssues.length > 0 ? "warn" : "done",
     durationMs: initialScan.durationMs,
+    engine: "rules",
     summary: `Found ${beforeIssues.length} issue(s) (initial score: ${beforeScore}/100).`,
   });
 
@@ -27,9 +28,13 @@ export async function runClosedLoopAudit(
   const addedCount = Math.max(0, auditedIssues.length - beforeIssues.length);
   steps.push({
     agent: "Policy Auditor",
-    status: "done",
+    status: audited.engine === "gemini" ? "done" : "warn",
     durationMs: audited.durationMs,
-    summary: `Refined ${auditedIssues.length} issue(s) with CCPA/WCAG citations${addedCount > 0 ? ` (+${addedCount} subtle dark pattern${addedCount === 1 ? "" : "s"})` : ""}.`,
+    engine: audited.engine,
+    summary:
+      audited.engine === "gemini"
+        ? `Refined ${auditedIssues.length} issue(s) with CCPA/WCAG citations${addedCount > 0 ? ` (+${addedCount} subtle dark pattern${addedCount === 1 ? "" : "s"})` : ""}.`
+        : `Kept deterministic rule citations for ${auditedIssues.length} issue(s) (Gemini unavailable or fallback).`,
   });
 
   // LLM-only findings stay open until their element actually changes
@@ -49,42 +54,81 @@ export async function runClosedLoopAudit(
     return { ...s, issues: [...s.issues, ...open], score: Math.max(10, s.score - penalty) };
   };
 
-  // Step 3: Automated HTML patching
-  const firstPatch = await runPatcher(html, auditedIssues, false);
-  let afterHtml = firstPatch.patchedHtml;
-  const patchChanged = afterHtml !== html;
-  steps.push({
-    agent: "Patch Agent",
-    status: auditedIssues.length === 0 ? "done" : patchChanged ? "fixed" : "warn",
-    durationMs: firstPatch.durationMs,
-    summary:
-      auditedIssues.length === 0
-        ? "No patches required."
-        : patchChanged
-          ? `Applied remediation pass targeting ${auditedIssues.length} issue(s).`
-          : "No HTML modifications were produced.",
-  });
+  // Step 3: Automated HTML patching (with 1 rejection retry if Gemini patch fails safety check)
+  let patchResult = await runPatcher(html, auditedIssues, false, undefined, false);
+  let selfCorrected = false;
+
+  if (patchResult.rejectedReason) {
+    selfCorrected = true;
+    steps.push({
+      agent: "Patch Agent",
+      status: "warn",
+      durationMs: patchResult.durationMs,
+      engine: "gemini",
+      summary: `Rejected Gemini patch: ${patchResult.rejectedReason}.`,
+    });
+
+    const retryRejectPatch = await runPatcher(
+      html,
+      auditedIssues,
+      false,
+      patchResult.rejectedReason,
+      true
+    );
+    steps.push({
+      agent: "Patch Retry",
+      status: retryRejectPatch.engine === "gemini" ? "fixed" : "warn",
+      durationMs: retryRejectPatch.durationMs,
+      engine: retryRejectPatch.engine,
+      summary:
+        retryRejectPatch.engine === "gemini"
+          ? "Retry accepted after feeding rejection reason back to Gemini."
+          : `Retry still rejected/failed (${retryRejectPatch.rejectedReason ?? "error"}); applied deterministic fallback rules.`,
+    });
+    patchResult = retryRejectPatch;
+  } else {
+    const patchChanged = patchResult.patchedHtml !== html;
+    steps.push({
+      agent: "Patch Agent",
+      status: auditedIssues.length === 0 ? "done" : patchChanged ? "fixed" : "warn",
+      durationMs: patchResult.durationMs,
+      engine: patchResult.engine,
+      summary:
+        auditedIssues.length === 0
+          ? "No patches required."
+          : patchChanged
+            ? patchResult.engine === "gemini"
+              ? `Applied Gemini remediation pass targeting ${auditedIssues.length} issue(s).`
+              : `Applied deterministic fallback rules targeting ${auditedIssues.length} issue(s).`
+            : "No HTML modifications were produced.",
+    });
+  }
+
+  let afterHtml = patchResult.patchedHtml;
 
   // Step 4: Verification scan
   const firstVerify = scan(afterHtml);
   let afterIssues = firstVerify.issues;
   let afterScore = firstVerify.score;
+  const fixableAfter = afterIssues.filter((i) => i.reviewTag !== "needs developer fix");
   steps.push({
     agent: "Verifier Agent",
-    status: afterIssues.length === 0 ? "done" : "warn",
+    status: fixableAfter.length === 0 ? (afterIssues.length === 0 ? "done" : "warn") : "warn",
     durationMs: firstVerify.durationMs,
+    engine: "rules",
     summary:
       afterIssues.length === 0
         ? `Verified 0 remaining issues (score: ${afterScore}/100).`
-        : `${afterIssues.length} issue(s) remain after patch (score: ${afterScore}/100). Triggering self-correction.`,
+        : fixableAfter.length === 0
+          ? `${afterIssues.length} issue(s) flagged for developer fix (score: ${afterScore}/100).`
+          : `${fixableAfter.length} auto-fixable issue(s) remain (score: ${afterScore}/100). Triggering self-correction.`,
   });
 
-  // Step 5: Closed-loop self-correction (single retry)
-  let selfCorrected = false;
-  if (afterIssues.length > 0) {
+  // Step 5: Closed-loop self-correction (single retry only for auto-fixable remaining issues)
+  if (fixableAfter.length > 0) {
     selfCorrected = true;
     const prevCount = afterIssues.length;
-    const retryPatch = await runPatcher(afterHtml, afterIssues, true);
+    const retryPatch = await runPatcher(afterHtml, fixableAfter, true);
     const retryVerify = scan(retryPatch.patchedHtml);
 
     afterHtml = retryPatch.patchedHtml;
@@ -95,6 +139,7 @@ export async function runClosedLoopAudit(
       agent: "Verifier Self-Correction",
       status: afterIssues.length === 0 ? "fixed" : "warn",
       durationMs: retryPatch.durationMs + retryVerify.durationMs,
+      engine: retryPatch.engine,
       summary: `Retry pass reduced remaining issues from ${prevCount} to ${afterIssues.length} (final score: ${afterScore}/100).`,
     });
   }

@@ -29,7 +29,9 @@ const CORE_AGENTS = [
 
 export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
   const stepMap = new Map(steps.map((s) => [s.agent, s]));
-  const retryStep = stepMap.get("Verifier Self-Correction");
+  const extraSteps = steps.filter(
+    (s) => !CORE_AGENTS.some((a) => a.name === s.agent)
+  );
 
   return (
     <section
@@ -121,10 +123,23 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
                   </p>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-2">
-                  <span className="text-[10px] font-medium tracking-wider text-slate-500 uppercase">
-                    Step {idx + 1}
-                  </span>
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-medium tracking-wider text-slate-500 uppercase">
+                      Step {idx + 1}
+                    </span>
+                    {step?.engine && !loading && (
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                          step.engine === "gemini"
+                            ? "border border-indigo-500/30 bg-indigo-500/15 text-indigo-300"
+                            : "border border-slate-700 bg-slate-800 text-slate-300"
+                        }`}
+                      >
+                        {step.engine}
+                      </span>
+                    )}
+                  </div>
                   {step && !loading ? (
                     <span className="inline-flex items-center gap-1 rounded-md bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-300">
                       <Clock className="h-2.5 w-2.5 text-slate-400" />
@@ -144,17 +159,35 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
         })}
       </div>
 
-      {retryStep && !loading && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-2.5 text-xs">
-          <div className="flex items-center gap-2 text-amber-200">
-            <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-            <span className="font-semibold">Verifier Self-Correction:</span>
-            <span className="text-amber-100/80">{retryStep.summary}</span>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
-            <Clock className="h-2.5 w-2.5" />
-            {retryStep.durationMs}ms
-          </span>
+      {extraSteps.length > 0 && !loading && (
+        <div className="mt-3 space-y-2">
+          {extraSteps.map((extra, i) => (
+            <div
+              key={`${extra.agent}-${i}`}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-2.5 text-xs"
+            >
+              <div className="flex flex-wrap items-center gap-2 text-amber-200">
+                <RefreshCw className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span className="font-semibold">{extra.agent}:</span>
+                <span className="text-amber-100/80">{extra.summary}</span>
+                {extra.engine && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                      extra.engine === "gemini"
+                        ? "border border-indigo-500/30 bg-indigo-500/15 text-indigo-300"
+                        : "border border-slate-700 bg-slate-800 text-slate-300"
+                    }`}
+                  >
+                    {extra.engine}
+                  </span>
+                )}
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                <Clock className="h-2.5 w-2.5" />
+                {extra.durationMs}ms
+              </span>
+            </div>
+          ))}
         </div>
       )}
     </section>
