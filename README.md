@@ -77,18 +77,26 @@ src/
 - `selfCorrected`: Boolean indicating whether a rejection retry or verifier self-correction ran
 
 ## 5. Local Setup & Running
+Requires **Node.js `>=20.11.0`** (see `.nvmrc`). Works on Windows, macOS (Intel & Apple Silicon), and Linux with either `npm` or `pnpm`.
+
+Copy the env template:
 ```bash
-npm install
+# macOS / Linux
+cp .env.example .env.local
 ```
-Create `.env.local` in the project root:
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-# Optional override (defaults to gemini-4-hydrogen)
-# GEMINI_MODEL=gemini-4-hydrogen
+```cmd
+:: Windows (CMD / PowerShell)
+copy .env.example .env.local
 ```
-Run the development server:
+Then set `GEMINI_API_KEY` inside `.env.local` (leave `GEMINI_MODEL` unset to default to `gemini-4-hydrogen`).
+
+Install & start the development server:
 ```bash
-npm run dev
+# npm
+npm install && npm run dev
+
+# pnpm
+pnpm install && pnpm dev
 ```
 Open `http://localhost:3000` and click any of the 3 sample demos (**Shady E-Commerce Checkout**, **Broken College Portal**, **SaaS Pricing Trap**), paste raw HTML, or enter an SSR URL.
 

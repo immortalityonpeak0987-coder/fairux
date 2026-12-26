@@ -2,6 +2,9 @@
 .next/
 out/
 .env*
+!.env.example
 .vercel/
 *.log
 *.tsbuildinfo
+.DS_Store
+Thumbs.db
