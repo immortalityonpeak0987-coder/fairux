@@ -161,13 +161,148 @@ body::after {
   animation: fairux-step-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes fairux-laser-scan {
+  0% {
+    transform: translateY(-64px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(310px);
+    opacity: 0;
+  }
+}
+
+@keyframes fairux-float-slow {
+  0%, 100% {
+    margin-top: 0;
+  }
+  50% {
+    margin-top: -8px;
+  }
+}
+
+@keyframes fairux-float-delayed {
+  0%, 100% {
+    margin-top: 0;
+  }
+  50% {
+    margin-top: 7px;
+  }
+}
+
+.laser-scan {
+  animation: fairux-laser-scan 3.2s ease-in-out infinite;
+}
+
+.float-slow {
+  animation: fairux-float-slow 5.2s ease-in-out infinite;
+}
+
+.float-delayed {
+  animation: fairux-float-delayed 6s ease-in-out 0.8s infinite;
+}
+
+.hero-grid-floor {
+  animation: cyber-grid-drift 8s linear infinite;
+}
+
+@keyframes fairux-intro-ring-outer {
+  0% {
+    transform: rotateX(62deg) rotateY(-12deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(62deg) rotateY(12deg) rotateZ(360deg);
+  }
+}
+
+@keyframes fairux-intro-ring-mid {
+  0% {
+    transform: rotateX(-54deg) rotateY(18deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(-54deg) rotateY(-18deg) rotateZ(-360deg);
+  }
+}
+
+@keyframes fairux-intro-ring-inner {
+  0% {
+    transform: rotateX(28deg) rotateY(0deg) rotateZ(45deg);
+  }
+  100% {
+    transform: rotateX(28deg) rotateY(360deg) rotateZ(45deg);
+  }
+}
+
+@keyframes fairux-intro-shield-scan {
+  0% {
+    transform: translateY(-32px);
+    opacity: 0;
+  }
+  20%, 80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(84px);
+    opacity: 0;
+  }
+}
+
+@keyframes fairux-intro-progress {
+  0% {
+    width: 0%;
+  }
+  100% {
+    width: 100%;
+  }
+}
+
+.intro-ring-outer {
+  animation: fairux-intro-ring-outer 2.6s linear infinite;
+}
+
+.intro-ring-mid {
+  animation: fairux-intro-ring-mid 2.1s linear infinite;
+}
+
+.intro-ring-inner {
+  animation: fairux-intro-ring-inner 2.4s ease-in-out infinite;
+}
+
+.intro-shield-scan {
+  animation: fairux-intro-shield-scan 1.15s ease-in-out infinite;
+}
+
+.intro-title-shimmer {
+  animation: fairux-shimmer 2.2s linear infinite;
+}
+
+.intro-progress-bar {
+  animation: fairux-intro-progress 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   body::before,
   body::after,
   .shimmer-border,
   .scan-beam::after,
   .connector-beam::after,
-  .step-enter {
+  .step-enter,
+  .laser-scan,
+  .float-slow,
+  .float-delayed,
+  .hero-grid-floor,
+  .intro-ring-outer,
+  .intro-ring-mid,
+  .intro-ring-inner,
+  .intro-shield-scan,
+  .intro-title-shimmer,
+  .intro-progress-bar {
     animation: none !important;
   }
 }

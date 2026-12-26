@@ -19,6 +19,8 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { AgentTrace } from "../components/AgentTrace";
 import { CodeDiffView } from "../components/CodeDiffView";
+import { Hero3D } from "../components/Hero3D";
+import { Intro3D } from "../components/Intro3D";
 import { IssueCards } from "../components/IssueCards";
 import { PreviewCompare } from "../components/PreviewCompare";
 import { TiltCard } from "../components/TiltCard";
@@ -214,13 +216,17 @@ export default function HomePage() {
     : 0;
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
+    <>
+      <Intro3D />
+      <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
       {/* Studio Header */}
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/20 to-indigo-500/20 shadow-inner">
-            <ShieldCheck className="h-5 w-5 text-emerald-300" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="FairUX logo"
+            className="h-8 w-8 rounded-lg object-contain ring-1 ring-emerald-400/30 shadow-md shadow-emerald-500/20"
+          />
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-bold tracking-tight text-slate-50">FairUX</h1>
@@ -240,8 +246,24 @@ export default function HomePage() {
         </span>
       </header>
 
+      {/* 3D Animated Landing Hero */}
+      <Hero3D
+        onJumpToStudio={() => {
+          document.getElementById("audit-studio")?.scrollIntoView({ behavior: "smooth" });
+        }}
+        onRunDemo={() => {
+          setMode("sample");
+          setSelectedSampleId("ecommerce");
+          document.getElementById("audit-studio")?.scrollIntoView({ behavior: "smooth" });
+          void runAudit({ mode: "sample", sampleId: "ecommerce" });
+        }}
+      />
+
       {/* Input Control Bar */}
-      <section className="rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 shadow-xl shadow-slate-950/50 backdrop-blur-sm sm:p-5">
+      <section
+        id="audit-studio"
+        className="scroll-mt-6 rounded-2xl border border-slate-800/90 bg-slate-900/65 p-4 shadow-xl shadow-slate-950/50 backdrop-blur-sm sm:p-5"
+      >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
@@ -621,5 +643,6 @@ export default function HomePage() {
         )}
       </main>
     </div>
+    </>
   );
 }
