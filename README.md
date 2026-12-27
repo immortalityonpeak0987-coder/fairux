@@ -21,13 +21,13 @@ Small e-commerce stores, SaaS sites, and college portals routinely ship **decept
 +----------------------+----------------------------------+
                        v
 +---------------------------------------------------------+
-| 2. POLICY AUDITOR AGENT (`gemini-4-hydrogen` — JSON)    |
+| 2. POLICY AUDITOR AGENT (`gemini-3.5-flash-lite` — JSON)|
 |    Refines citations (CCPA / WCAG), flags subtle traps  |
 |    Strips script/style/svg; up to 30,000 chars          |
 +----------------------+----------------------------------+
                        v
 +---------------------------------------------------------+
-| 3. PATCH AGENT (`gemini-4-hydrogen` + Safety Guard)     |
+| 3. PATCH AGENT (`gemini-3.5-flash-lite` + Safety Guard) |
 |    Validates HTML completeness & controls; retries once |
 |    with rejection reason, then deterministic fallback   |
 +----------------------+----------------------------------+
@@ -44,7 +44,7 @@ Small e-commerce stores, SaaS sites, and college portals routinely ship **decept
 ## 3. Tech Stack & Codebase Map
 - **Framework:** Next.js App Router (TypeScript, Tailwind CSS) — single full-stack repo for 1-click Vercel deployment
 - **Deterministic DOM Engine:** `cheerio`
-- **LLM Reasoning & Patching:** `@google/genai` (`process.env.GEMINI_MODEL ?? "gemini-4-hydrogen"`, `thinking_level: "low"`, Interactions API)
+- **LLM Reasoning & Patching:** `@google/genai` (`gemini-3.5-flash-lite`, `thinking_level: "low"`, Interactions API)
 - **Diff Engine & Icons:** `diff`, `lucide-react`
 
 ### Project Structure
@@ -88,7 +88,7 @@ cp .env.example .env.local
 :: Windows (CMD / PowerShell)
 copy .env.example .env.local
 ```
-Then set `GEMINI_API_KEY` inside `.env.local` (leave `GEMINI_MODEL` unset to default to `gemini-4-hydrogen`).
+Then set `GEMINI_API_KEY` inside `.env.local` (uses `gemini-3.5-flash-lite`).
 
 Install & start the development server:
 ```bash
@@ -103,5 +103,6 @@ Open `http://localhost:3000` and click any of the 3 sample demos (**Shady E-Comm
 ## 6. Deployment & Engineering Notes (For Collaborators & AI Assistants)
 - **Live URL Limits & SSRF Protection:** Plain server `fetch()` enforces a **300 KB** page size cap (`413`), **10s** timeout, `<base href>` injection, and blocks private/loopback/metadata IPs (`127.0.0.0/8`, `169.254.0.0/16`, RFC1918, IPv4-mapped IPv6, IPv6 loopback/link-local) across up to 4 redirect hops. Client-side SPAs returning an empty shell are rejected with HTTP `422` so users can paste rendered HTML directly.
 - **Honest Fallback & Safety Guards:** Each step reports its true `engine` (`gemini` or `rules`). Non-HTML, truncated, or control-dropping LLM patches are rejected and retried once with the rejection reason before deterministic fallback. Prices/totals are never silently altered (hardcoded totals are flagged `"needs developer fix"`), and LLM-only findings are tagged `"needs human review"`.
-- **Deploy Target:** Vercel (add `GEMINI_API_KEY`, and optionally `GEMINI_MODEL`, in Vercel Project Environment Variables). `maxDuration = 300` is set on `/api/audit`.
+- **Deploy Target:** Vercel (add `GEMINI_API_KEY` in Vercel Project Environment Variables). `maxDuration = 300` is set on `/api/audit`.
 - **Hackathon Judging Targets:** Idea & Feasibility (40%), UI/UX Design (25% + Best UI/UX Award), Deployment (15%), 3-Min Demo Video (10%), Opening Quiz (10%).
+- **Painter Inspiration Credit:** Multi-brush live canvas reveal inspired by [Ravi-paribrajak/Paint_Brush_Portfolio](https://github.com/Ravi-paribrajak/Paint_Brush_Portfolio) (MIT License).

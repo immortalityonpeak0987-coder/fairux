@@ -27,6 +27,12 @@ const CORE_AGENTS = [
   { name: "Verifier Agent", icon: ShieldCheck, role: "Closed-loop re-inspection" },
 ] as const;
 
+function engineBadgeClass(engine: NonNullable<AgentStep["engine"]>): string {
+  return engine === "gemini"
+    ? "border border-indigo-500/35 bg-indigo-500/15 text-indigo-200"
+    : "border border-slate-700 bg-slate-800 text-slate-200";
+}
+
 export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
   const stepMap = new Map(steps.map((s) => [s.agent, s]));
   const extraSteps = steps.filter(
@@ -135,11 +141,7 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
                     </span>
                     {step?.engine && (
                       <span
-                        className={`rounded px-1.5 py-0.5 text-xs font-semibold uppercase ${
-                          step.engine === "gemini"
-                            ? "border border-indigo-500/30 bg-indigo-500/15 text-indigo-200"
-                            : "border border-slate-700 bg-slate-800 text-slate-200"
-                        }`}
+                        className={`rounded px-1.5 py-0.5 text-xs font-semibold uppercase ${engineBadgeClass(step.engine)}`}
                       >
                         {step.engine}
                       </span>
@@ -183,11 +185,7 @@ export function AgentTrace({ steps, loading, selfCorrected }: AgentTraceProps) {
                 <span className="text-amber-100/80">{extra.summary}</span>
                 {extra.engine && (
                   <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                      extra.engine === "gemini"
-                        ? "border border-indigo-500/30 bg-indigo-500/15 text-indigo-300"
-                        : "border border-slate-700 bg-slate-800 text-slate-300"
-                    }`}
+                    className={`rounded px-1.5 py-0.5 text-xs font-semibold uppercase ${engineBadgeClass(extra.engine)}`}
                   >
                     {extra.engine}
                   </span>

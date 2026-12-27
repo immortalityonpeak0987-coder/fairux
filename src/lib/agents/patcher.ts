@@ -1,8 +1,6 @@
-import { GoogleGenAI } from "@google/genai";
 import * as cheerio from "cheerio";
 import type { Issue } from "../types";
-
-const MODEL = process.env.GEMINI_MODEL ?? "gemini-4-hydrogen";
+import { callLlm } from "./llm";
 
 const URGENCY_RE = /\bonly\s+\d+\s+left\b|\b(?:ends?|expires?)\s+in\s+\d{1,2}:\d{2}\b|\bhurry\b/i;
 const CONFIRMSHAMING_RE = /\bhate\b|\bno thanks,\s*i prefer\b|\bmiss out\b/i;
@@ -220,7 +218,8 @@ export async function runPatcher(
   issues: Issue[],
   isRetry = false,
   rejectionReason?: string,
-  fallbackOnReject = true
+  fallbackOnReject = true,
+  geminiApiKey?: string
 ): Promise<{
   patchedHtml: string;
   durationMs: number;
@@ -228,7 +227,6 @@ export async function runPatcher(
   rejectedReason?: string;
 }> {
   const startedAt = performance.now();
-  const apiKey = process.env.GEMINI_API_KEY;
 
   if (issues.length === 0) {
     return {
@@ -238,29 +236,18 @@ export async function runPatcher(
     };
   }
 
-  if (!apiKey) {
-    return {
-      patchedHtml: applyDeterministicFixes(html),
-      durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
-      engine: "rules",
-    };
-  }
-
   try {
-    const ai = new GoogleGenAI({ apiKey });
     const retryNote = rejectionReason
       ? `\nPREVIOUS PATCH REJECTED: ${rejectionReason}. Return a COMPLETE valid HTML document that keeps all controls and body text while fixing the issues below.\n`
       : isRetry
         ? "\nCRITICAL RETRY: The issues below persisted after the previous patch pass. Fix every single one strictly without introducing new issues or removing legitimate content.\n"
         : "";
 
-    const interaction = await ai.interactions.create({
-      model: MODEL,
-      store: false,
-      generation_config: { thinking_level: "low" },
-      system_instruction:
+    const llmResult = await callLlm({
+      geminiApiKey,
+      systemPrompt:
         "You are an automated HTML remediation agent. Return ONLY the complete, valid patched HTML document. Do NOT include markdown code fences, backticks, or any commentary.",
-      input: `${retryNote}Patch the HTML document below to fix EVERY listed issue while preserving layout, visual polish, and legitimate functionality. Do NOT silently change prices or totals.
+      userPrompt: `${retryNote}Patch the HTML document below to fix EVERY listed issue while preserving layout, visual polish, and legitimate functionality. Do NOT silently change prices or totals.
 
 Mandatory fixes:
 - Remove the \`checked\` attribute from pre-checked non-essential checkboxes.
@@ -277,16 +264,24 @@ ${JSON.stringify(issues, null, 2)}
 
 Original HTML:
 ${html}`,
-    }, { timeout: 45_000, maxRetries: 0 });
+    });
 
-    const cleaned = stripCodeFences(interaction.output_text ?? "");
-    const reason = getPatchRejectionReason(html, cleaned, interaction.status);
+    if (!llmResult) {
+      return {
+        patchedHtml: applyDeterministicFixes(html),
+        durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
+        engine: "rules",
+      };
+    }
+
+    const cleaned = stripCodeFences(llmResult.text);
+    const reason = getPatchRejectionReason(html, cleaned, llmResult.status);
     if (reason) {
       if (!fallbackOnReject) {
         return {
           patchedHtml: html,
           durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
-          engine: "gemini",
+          engine: llmResult.engine,
           rejectedReason: reason,
         };
       }
@@ -303,10 +298,10 @@ ${html}`,
     return {
       patchedHtml,
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),
-      engine: "gemini",
+      engine: llmResult.engine,
     };
   } catch (err) {
-    console.error("Patcher Gemini error:", err);
+    console.error("Patcher error:", err instanceof Error ? err.message : "unknown");
     return {
       patchedHtml: applyDeterministicFixes(html),
       durationMs: Math.max(1, Math.round(performance.now() - startedAt)),

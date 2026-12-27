@@ -307,6 +307,31 @@ body::after {
   }
 }
 
+@keyframes fairux-brush-wipe {
+  0% {
+    transform: translate(-115%, -10%) rotate(-18deg);
+    opacity: 0.95;
+  }
+  75% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(165%, 10%) rotate(-18deg);
+    opacity: 0;
+  }
+}
+
+.brush-wipe-overlay {
+  animation: fairux-brush-wipe 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brush-wipe-overlay {
+    animation: none !important;
+    display: none !important;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

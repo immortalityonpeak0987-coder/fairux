@@ -204,8 +204,19 @@ export function PreviewCompare({
 }: PreviewCompareProps) {
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [showLabels, setShowLabels] = useState(true);
+  const [wipeActive, setWipeActive] = useState(false);
+  const [wipeKey, setWipeKey] = useState(0);
   const beforeIframeRef = useRef<HTMLIFrameElement | null>(null);
   const afterIframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  useEffect(() => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!afterHtml || reduced) return;
+    setWipeKey((k) => k + 1);
+    setWipeActive(true);
+    const timer = window.setTimeout(() => setWipeActive(false), 950);
+    return () => window.clearTimeout(timer);
+  }, [afterHtml]);
 
   const highlightedBefore = useMemo(
     () => injectHighlightStyles(beforeHtml, beforeIssues),
@@ -397,7 +408,26 @@ export function PreviewCompare({
         )}
 
         {(viewMode === "split" || viewMode === "after") && (
-          <div className="overflow-hidden rounded-2xl border border-emerald-500/25 bg-slate-900">
+          <div className="relative overflow-hidden rounded-2xl border border-emerald-500/25 bg-slate-900">
+            {wipeActive && (
+              <div
+                key={wipeKey}
+                aria-hidden="true"
+                className="brush-wipe-overlay pointer-events-none absolute inset-y-[-20%] left-0 z-30 flex w-[55%] items-center justify-end bg-gradient-to-r from-transparent via-emerald-400/25 to-emerald-300/45"
+              >
+                <div className="h-full w-1 bg-gradient-to-b from-cyan-300 via-emerald-300 to-emerald-500 shadow-[0_0_24px_rgba(52,211,153,0.9)]" />
+                <svg
+                  viewBox="0 0 64 64"
+                  className="-mr-7 h-14 w-14 rotate-[28deg] drop-shadow-[0_6px_14px_rgba(0,0,0,0.55)]"
+                  fill="none"
+                >
+                  <rect x="27" y="4" width="10" height="28" rx="4" fill="#065f46" stroke="#6ee7b7" strokeWidth="1.5" />
+                  <rect x="24" y="30" width="16" height="10" rx="2" fill="#cbd5e1" />
+                  <path d="M25 40 Q24 54 32 60 Q40 54 39 40 Z" fill="#10b981" />
+                  <path d="M28 43 Q29 52 32 56 Q35 52 36 43 Z" fill="#a7f3d0" opacity="0.7" />
+                </svg>
+              </div>
+            )}
             <div className="flex items-center justify-between border-b border-slate-800 bg-slate-900/90 px-4 py-2.5">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />

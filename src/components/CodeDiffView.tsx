@@ -7,6 +7,8 @@ import { useMemo, useState } from "react";
 interface CodeDiffViewProps {
   beforeHtml: string;
   afterHtml: string;
+  filename?: string;
+  title?: string;
 }
 
 interface DiffRow {
@@ -16,8 +18,14 @@ interface DiffRow {
   lineNo: number;
 }
 
-export function CodeDiffView({ beforeHtml, afterHtml }: CodeDiffViewProps) {
+export function CodeDiffView({
+  beforeHtml,
+  afterHtml,
+  filename = "fixed.html",
+  title = "Unified HTML Diff",
+}: CodeDiffViewProps) {
   const [copied, setCopied] = useState(false);
+  const isCode = filename !== "fixed.html";
 
   const { rows, addedCount, removedCount } = useMemo(() => {
     const changes = diffLines(beforeHtml, afterHtml);
@@ -58,11 +66,12 @@ export function CodeDiffView({ beforeHtml, afterHtml }: CodeDiffViewProps) {
   };
 
   const handleDownload = () => {
-    const blob = new Blob([afterHtml], { type: "text/html;charset=utf-8" });
+    const mime = filename.endsWith(".css") ? "text/css" : filename.endsWith(".html") ? "text/html" : "text/plain";
+    const blob = new Blob([afterHtml], { type: `${mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "fixed.html";
+    anchor.download = filename;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
@@ -75,7 +84,7 @@ export function CodeDiffView({ beforeHtml, afterHtml }: CodeDiffViewProps) {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
             <FileCode2 className="h-4 w-4 text-indigo-400" />
-            <span>Unified HTML Diff</span>
+            <span>{title}</span>
           </div>
           <div className="flex items-center gap-2 font-mono text-[11px]">
             <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
@@ -106,7 +115,7 @@ export function CodeDiffView({ beforeHtml, afterHtml }: CodeDiffViewProps) {
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" />
-                Copy Patched HTML
+                {isCode ? "Copy Patched Code" : "Copy Patched HTML"}
               </>
             )}
           </button>
@@ -117,7 +126,7 @@ export function CodeDiffView({ beforeHtml, afterHtml }: CodeDiffViewProps) {
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
           >
             <Download className="h-3.5 w-3.5" />
-            Download fixed.html
+            Download {filename}
           </button>
         </div>
       </div>

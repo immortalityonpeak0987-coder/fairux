@@ -3,14 +3,18 @@
 import {
   AlertCircle,
   ArrowRight,
+  ChevronDown,
   Code2,
   Columns2,
+  Cpu,
   FileCode,
   Globe,
+  KeyRound,
   ListChecks,
   Loader2,
   Play,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Timer,
@@ -24,11 +28,19 @@ import { Intro3D } from "../components/Intro3D";
 import { IssueCards } from "../components/IssueCards";
 import { PreviewCompare } from "../components/PreviewCompare";
 import { TiltCard } from "../components/TiltCard";
+import { SAMPLE_REACT_CHECKOUT_CODE } from "../lib/agents/codeInspector";
 import { SAMPLES } from "../lib/samples";
-import type { AgentStep, AuditResponse, SamplePage } from "../lib/types";
+import type { AgentStep, AuditResponse, CodeLanguage, SamplePage } from "../lib/types";
 
-type InputMode = "sample" | "url" | "html";
+type InputMode = "sample" | "url" | "html" | "code";
 type WorkspaceTab = "preview" | "issues" | "diff";
+
+const CODE_LANG_OPTIONS: ReadonlyArray<{ id: CodeLanguage; label: string }> = [
+  { id: "tsx", label: "React TSX" },
+  { id: "jsx", label: "JSX" },
+  { id: "css", label: "Tailwind/CSS" },
+  { id: "vue", label: "Vue" },
+];
 
 function TrustScoreRing({ before, after }: { before: number; after: number }) {
   const [display, setDisplay] = useState(before);
@@ -99,6 +111,8 @@ export default function HomePage() {
   const [selectedSampleId, setSelectedSampleId] = useState<SamplePage["id"] | null>(null);
   const [urlInput, setUrlInput] = useState("");
   const [htmlInput, setHtmlInput] = useState("");
+  const [codeInput, setCodeInput] = useState("");
+  const [codeLang, setCodeLang] = useState<CodeLanguage>("tsx");
   const [loading, setLoading] = useState(false);
   const [liveSteps, setLiveSteps] = useState<AgentStep[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -106,22 +120,50 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("preview");
   const [focusSelector, setFocusSelector] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
+  const [introReplayKey, setIntroReplayKey] = useState(0);
+  const [engineOpen, setEngineOpen] = useState(false);
+  const [byokKey, setByokKey] = useState("");
+
+  useEffect(() => {
+    try {
+      const savedKey = sessionStorage.getItem("fairux_gemini_byok_key") ?? "";
+      if (savedKey) setByokKey(savedKey);
+    } catch {
+      // sessionStorage unavailable
+    }
+  }, []);
+
+  const updateByokKey = (next: string) => {
+    setByokKey(next);
+    try {
+      if (next) sessionStorage.setItem("fairux_gemini_byok_key", next);
+      else sessionStorage.removeItem("fairux_gemini_byok_key");
+    } catch {
+      // ignore
+    }
+  };
 
   const runAudit = async (payload: {
     mode: InputMode;
     sampleId?: string;
     url?: string;
     html?: string;
+    code?: string;
+    language?: CodeLanguage;
   }) => {
     setError(null);
     setLiveSteps([]);
     setFocusSelector(null);
     setLoading(true);
     try {
+      const requestBody = byokKey.trim()
+        ? { ...payload, geminiApiKey: byokKey.trim() }
+        : payload;
+
       const res = await fetch("/api/audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(requestBody),
       });
 
       const contentType = res.headers.get("content-type") ?? "";
@@ -161,7 +203,7 @@ export default function HomePage() {
         }
         if (finalResult) {
           setResult(finalResult);
-          setActiveTab("preview");
+          setActiveTab(finalResult.mode === "code" ? "diff" : "preview");
         } else {
           setError("Audit stream ended without a final result.");
         }
@@ -170,7 +212,7 @@ export default function HomePage() {
 
       const data = (await res.json()) as AuditResponse;
       setResult(data);
-      setActiveTab("preview");
+      setActiveTab(data.mode === "code" ? "diff" : "preview");
     } catch {
       setError("Network error while contacting the audit API. Please try again.");
     } finally {
@@ -202,6 +244,12 @@ export default function HomePage() {
         return;
       }
       void runAudit({ mode: "html", html: htmlInput });
+    } else if (mode === "code") {
+      if (!codeInput.trim()) {
+        setError("Paste JSX/TSX/CSS/Vue code before running the audit.");
+        return;
+      }
+      void runAudit({ mode: "code", code: codeInput, language: codeLang });
     }
   };
 
@@ -217,7 +265,7 @@ export default function HomePage() {
 
   return (
     <>
-      <Intro3D />
+      <Intro3D replayKey={introReplayKey} />
       <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
       {/* Studio Header */}
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800/80 pb-5">
@@ -240,10 +288,21 @@ export default function HomePage() {
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-200">
-          <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
-          Closed-Loop Autonomous Agent
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIntroReplayKey((k) => k + 1)}
+            title="Replay brush-paint intro"
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-700/90 bg-slate-900/75 px-3 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-emerald-400/50 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-emerald-300" />
+            Replay Intro
+          </button>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-200">
+            <Sparkles className="h-3.5 w-3.5 text-indigo-300" />
+            Closed-Loop Autonomous Agent
+          </span>
+        </div>
       </header>
 
       {/* 3D Animated Landing Hero */}
@@ -274,6 +333,7 @@ export default function HomePage() {
               { id: "sample" as const, label: "Sample Demos", icon: Sparkles },
               { id: "url" as const, label: "Live URL", icon: Globe },
               { id: "html" as const, label: "Paste HTML", icon: FileCode },
+              { id: "code" as const, label: "Frontend Code (JSX/TSX/CSS)", icon: Code2 },
             ].map(({ id, label, icon: Icon }) => {
               const active = mode === id;
               return (
@@ -300,13 +360,69 @@ export default function HomePage() {
             })}
           </div>
 
-          {result && !loading && (
-            <span className="text-xs text-slate-400">
-              Last audit:{" "}
-              <strong className="font-medium text-slate-200">{result.sourceLabel}</strong>
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              aria-expanded={engineOpen}
+              onClick={() => setEngineOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                byokKey.trim()
+                  ? "border-indigo-500/45 bg-indigo-500/15 text-indigo-200"
+                  : "border-slate-700 bg-slate-950/90 text-slate-200 hover:border-indigo-500/50"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5 text-emerald-300" />
+              <span>
+                Engine: Gemini 3.5 Flash-Lite{byokKey.trim() ? " (BYOK)" : ""}
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${engineOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {result && !loading && (
+              <span className="text-xs text-slate-400">
+                Last audit:{" "}
+                <strong className="font-medium text-slate-200">{result.sourceLabel}</strong>
+              </span>
+            )}
+          </div>
         </div>
+
+        {engineOpen && (
+          <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950/90 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-slate-200">
+                Optional Gemini API Key (leave blank to use built-in Gemini)
+              </p>
+              {byokKey.trim() && (
+                <button
+                  type="button"
+                  onClick={() => updateByokKey("")}
+                  className="text-xs font-medium text-indigo-300 hover:text-indigo-200"
+                >
+                  Reset to Built-in
+                </button>
+              )}
+            </div>
+            <div className="relative mt-2.5">
+              <KeyRound className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="password"
+                autoComplete="off"
+                value={byokKey}
+                onChange={(e) => updateByokKey(e.target.value)}
+                placeholder="AIza... (optional BYOK Gemini key)"
+                aria-label="Optional Gemini API key"
+                maxLength={256}
+                className="w-full rounded-lg border border-slate-800 bg-slate-900 py-2 pr-3 pl-8 text-xs text-slate-100 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              />
+            </div>
+            <p className="mt-2 text-xs text-slate-400">
+              Key stays in your browser session only — never stored on server.
+            </p>
+          </div>
+        )}
 
         {mode === "sample" && (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -388,6 +504,74 @@ export default function HomePage() {
               rows={6}
               className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
             />
+            <div className="flex justify-end">
+              <div className="shimmer-border inline-flex rounded-xl p-[1px] shadow-[0_0_20px_rgba(16,185,129,0.22)]">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleRunManual}
+                  className={`${loading ? "scan-beam" : ""} inline-flex items-center gap-2 rounded-[11px] bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-90`}
+                >
+                  {loading ? (
+                    <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+                  ) : (
+                    <Play className="h-4 w-4" />
+                  )}
+                  {loading ? "Scanning…" : "Run Autonomous Audit"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {mode === "code" && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Frontend code language">
+                {CODE_LANG_OPTIONS.map((lang) => {
+                  const selected = codeLang === lang.id;
+                  return (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setCodeLang(lang.id)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+                        selected
+                          ? "border-indigo-500/50 bg-indigo-500/20 text-indigo-100"
+                          : "border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 hover:text-slate-100"
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCodeLang("tsx");
+                  setCodeInput(SAMPLE_REACT_CHECKOUT_CODE);
+                  setError(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 transition-colors hover:bg-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Load Sample React Checkout.tsx
+              </button>
+            </div>
+
+            <textarea
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder={`Paste your ${codeLang.toUpperCase()} component or stylesheet code here…`}
+              aria-label="Frontend component code to audit"
+              rows={9}
+              className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3.5 font-mono text-xs text-slate-200 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+
             <div className="flex justify-end">
               <div className="shimmer-border inline-flex rounded-xl p-[1px] shadow-[0_0_20px_rgba(16,185,129,0.22)]">
                 <button
@@ -567,23 +751,37 @@ export default function HomePage() {
                 aria-label="Audit results views"
                 className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3"
               >
-                {[
-                  {
-                    id: "preview" as const,
-                    label: "Visual Preview (Before vs After)",
-                    icon: Columns2,
-                  },
-                  {
-                    id: "issues" as const,
-                    label: `Issues Breakdown (${result.beforeIssues.length})`,
-                    icon: ListChecks,
-                  },
-                  {
-                    id: "diff" as const,
-                    label: "Verified Code Diff",
-                    icon: Code2,
-                  },
-                ].map(({ id, label, icon: Icon }) => {
+                {(result.mode === "code"
+                  ? [
+                      {
+                        id: "diff" as const,
+                        label: "Verified Code Diff",
+                        icon: Code2,
+                      },
+                      {
+                        id: "issues" as const,
+                        label: `Issues Breakdown (${result.beforeIssues.length})`,
+                        icon: ListChecks,
+                      },
+                    ]
+                  : [
+                      {
+                        id: "preview" as const,
+                        label: "Visual Preview (Before vs After)",
+                        icon: Columns2,
+                      },
+                      {
+                        id: "issues" as const,
+                        label: `Issues Breakdown (${result.beforeIssues.length})`,
+                        icon: ListChecks,
+                      },
+                      {
+                        id: "diff" as const,
+                        label: "Verified Code Diff",
+                        icon: Code2,
+                      },
+                    ]
+                ).map(({ id, label, icon: Icon }) => {
                   const active = activeTab === id;
                   return (
                     <button
@@ -605,6 +803,11 @@ export default function HomePage() {
                     </button>
                   );
                 })}
+                {result.mode === "code" && (
+                  <span className="ml-auto text-xs text-slate-400">
+                    Visual iframe preview applies to HTML/URL audits.
+                  </span>
+                )}
               </div>
 
               <div
@@ -612,7 +815,7 @@ export default function HomePage() {
                 role="tabpanel"
                 aria-labelledby={`workspace-tab-${activeTab}`}
               >
-                {activeTab === "preview" && (
+                {result.mode !== "code" && activeTab === "preview" && (
                   <PreviewCompare
                     beforeHtml={result.beforeHtml}
                     afterHtml={result.afterHtml}
@@ -627,7 +830,7 @@ export default function HomePage() {
                   <IssueCards
                     beforeIssues={result.beforeIssues}
                     afterIssues={result.afterIssues}
-                    onSelectIssue={handleSelectIssue}
+                    onSelectIssue={result.mode === "code" ? undefined : handleSelectIssue}
                   />
                 )}
 
@@ -635,6 +838,12 @@ export default function HomePage() {
                   <CodeDiffView
                     beforeHtml={result.beforeHtml}
                     afterHtml={result.afterHtml}
+                    filename={result.mode === "code" ? `fixed.${result.language ?? "tsx"}` : "fixed.html"}
+                    title={
+                      result.mode === "code"
+                        ? `Unified ${(result.language ?? "tsx").toUpperCase()} Diff`
+                        : "Unified HTML Diff"
+                    }
                   />
                 )}
               </div>

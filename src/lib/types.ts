@@ -18,8 +18,12 @@ export interface AgentStep {
   engine?: "gemini" | "rules";
 }
 
+export type CodeLanguage = "tsx" | "jsx" | "css" | "vue";
+
 export interface AuditResponse {
   sourceLabel: string;
+  mode?: "html" | "code";
+  language?: CodeLanguage;
   beforeHtml: string;
   afterHtml: string;
   beforeIssues: Issue[];

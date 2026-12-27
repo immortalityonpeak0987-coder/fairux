@@ -1,15 +1,21 @@
 import * as cheerio from "cheerio";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
-import { runClosedLoopAudit } from "../../../lib/agents/verifier";
+import { runClosedLoopAudit, runClosedLoopCodeAudit } from "../../../lib/agents/verifier";
 import { SAMPLES } from "../../../lib/samples";
+import type { CodeLanguage } from "../../../lib/types";
 
 interface AuditRequestBody {
-  mode: "sample" | "url" | "html";
+  mode: "sample" | "url" | "html" | "code";
   sampleId?: string;
   url?: string;
   html?: string;
+  code?: string;
+  language?: CodeLanguage;
+  geminiApiKey?: string;
 }
+
+const ALLOWED_LANGUAGES: readonly CodeLanguage[] = ["tsx", "jsx", "css", "vue"] as const;
 
 const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -63,14 +69,36 @@ export async function POST(req: Request): Promise<Response> {
     return errorResponse("Invalid JSON request body.", 400);
   }
 
-  if (!body || !["sample", "url", "html"].includes(body.mode)) {
-    return errorResponse('Invalid mode. Expected "sample", "url", or "html".', 400);
+  if (!body || !["sample", "url", "html", "code"].includes(body.mode)) {
+    return errorResponse('Invalid mode. Expected "sample", "url", "html", or "code".', 400);
+  }
+
+  let geminiApiKey: string | undefined;
+  if (typeof body.geminiApiKey === "string") {
+    const trimmed = body.geminiApiKey.trim();
+    if (trimmed.length > 256) {
+      return errorResponse("API key exceeds maximum allowed length (256 characters).", 400);
+    }
+    if (trimmed) geminiApiKey = trimmed;
   }
 
   let sourceHtml = "";
   let sourceLabel = "";
+  let codeLanguage: CodeLanguage = "tsx";
 
-  if (body.mode === "sample") {
+  if (body.mode === "code") {
+    const rawCode = body.code?.trim() ?? "";
+    if (!rawCode) {
+      return errorResponse("Please provide non-empty frontend code to audit.", 400);
+    }
+    if (Buffer.byteLength(rawCode, "utf8") > 300_000) {
+      return errorResponse("Code exceeds 300 KB limit.", 413);
+    }
+    codeLanguage =
+      body.language && ALLOWED_LANGUAGES.includes(body.language) ? body.language : "tsx";
+    sourceHtml = rawCode;
+    sourceLabel = `Frontend Code (.${codeLanguage})`;
+  } else if (body.mode === "sample") {
     const sample = SAMPLES.find((s) => s.id === body.sampleId);
     if (!sample) {
       return errorResponse(
@@ -141,6 +169,9 @@ export async function POST(req: Request): Promise<Response> {
     if (!rawHtml) {
       return errorResponse("Please provide a non-empty HTML string.", 400);
     }
+    if (Buffer.byteLength(rawHtml, "utf8") > 300_000) {
+      return errorResponse("HTML payload exceeds 300 KB limit.", 413);
+    }
     if (!/<[a-z][\s\S]*>/i.test(rawHtml)) return errorResponse("This doesn't look like HTML.");
     sourceHtml = rawHtml;
     sourceLabel = "Pasted HTML";
@@ -153,9 +184,21 @@ export async function POST(req: Request): Promise<Response> {
         controller.enqueue(encoder.encode(`${JSON.stringify(payload)}\n`));
       };
       try {
-        const result = await runClosedLoopAudit(sourceHtml, sourceLabel, (step) => {
-          send({ type: "step", step });
-        });
+        const result =
+          body.mode === "code"
+            ? await runClosedLoopCodeAudit(
+                sourceHtml,
+                codeLanguage,
+                sourceLabel,
+                (step) => send({ type: "step", step }),
+                geminiApiKey
+              )
+            : await runClosedLoopAudit(
+                sourceHtml,
+                sourceLabel,
+                (step) => send({ type: "step", step }),
+                geminiApiKey
+              );
         send({ type: "result", data: result });
       } catch (err) {
         console.error("Audit route error:", err);
