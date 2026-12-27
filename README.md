@@ -13,13 +13,11 @@
   <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.8" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Model-gemini--3.5--flash--lite-4285F4?style=flat-square&logo=google&logoColor=white" alt="Gemini 3.5 Flash-Lite" />
-  <img src="https://img.shields.io/badge/License-Not_Specified-64748B?style=flat-square" alt="License not specified" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-10B981?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <p align="center">
   <a href="https://fairux-pi.vercel.app/">Live App</a> ·
-  <!-- Replace with YouTube/Loom link -->
-  <a href="#demo-video">Demo Video</a> ·
   <a href="https://github.com/immortalityonpeak0987-coder/fairux">GitHub Repo</a>
 </p>
 
@@ -190,6 +188,7 @@ fairux/
 ├── .gitignore
 ├── .npmrc
 ├── .nvmrc
+├── LICENSE
 ├── next.config.ts
 ├── package.json
 └── tsconfig.json
