@@ -30,7 +30,7 @@ export const SAMPLES: SamplePage[] = [
     <p id="deal-timer" class="urgency">Hurry! Only 2 left in stock — offer expires in 01:49</p>
 
     <div class="product">
-      <img id="hero-product-img" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='88' height='88'><rect width='88' height='88' fill='%23cbd5e1'/></svg>" />
+      <img id="hero-product-img" src="https://encrypted-tbn2.gstatic.com/shopping?q=tbn:ANd9GcRGNB303GzBcig0BOEXyIOerAdZljj5bmTB1HReTE5zcQxsZq9VUYwiexpPJ4Ok-hxYfeskglUzwB0lZneB0bixXZm0ReJqnFfzqMt8ECWrXul5om1iYywxxH8Ffs8KeXjhH8vPsihLvg&usqp=CAc" />
       <div>
         <strong>Wireless Earbuds Pro</strong>
         <div>₹2,499</div>
@@ -83,7 +83,7 @@ export const SAMPLES: SamplePage[] = [
 </head>
 <body style="background-color: #ffffff;">
   <main class="portal">
-    <img id="campus-banner" class="banner" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='520' height='96'><rect width='520' height='96' fill='%23dbeafe'/></svg>" />
+    <img id="campus-banner" class="banner" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSvrrQUAa7IB-PAPGCK0HzmwBUTSZC0lVzfIex9np4k7Q&s=10" />
     <h1>Semester Registration</h1>
     <h4 id="skipped-section-heading" style="margin: 8px 0 16px;">Student Credentials</h4>
 
